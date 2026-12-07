@@ -53,6 +53,34 @@ own, and anyone with the URL is running code your server serves.
 
 ---
 
+## Cloudflare Workers (no VPS)
+
+There is a second deployment path that needs no server at all: [ninzpy/Robot](https://github.com/ninzpy/Robot)
+(MIT, © 2026 ismalee972) ports weblox to a single Cloudflare Worker — `cloudflare:sockets` for the
+Wisp relay, Workers Static Assets for the client, and the engine streamed from Roblox's CDN rather
+than stored, so nothing approaches the per-asset size limit.
+
+Live (Freebuff Sites, preview environment):
+<https://weblox-wsvesr-preview.freebuff.site>
+
+```bash
+./deploy/workers/build.sh
+```
+
+That clones the fork at a pinned commit, patches one thing, builds `public/`, bundles the worker
+and stages everything under `deploy-artifacts/weblox/` (gitignored). Deploy that directory's
+`deploy.json` with the Sites manifest. `deploy/workers/site.txt` records the project id.
+
+The patch: Cloudflare injects its analytics beacon into the served HTML, and the service worker
+relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
+build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
+
+Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
+long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
+`Cross-Origin-Embedder-Policy` headers the WASM engine requires.
+
+---
+
 ## Quick start
 
 Minimal Debian/Ubuntu images ship without git, and the installer cannot fetch it for you — it
