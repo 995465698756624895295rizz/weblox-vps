@@ -43,9 +43,17 @@ if ! grep -q 'static.cloudflareinsights.com' webblox/sw.js; then
 		webblox/sw.js > webblox/sw.js.tmp
 	mv webblox/sw.js.tmp webblox/sw.js
 fi
+# The sed silently no-ops if upstream rewrites that line, which would quietly
+# restore the 502 on every page load. Fail instead.
+grep -q 'static.cloudflareinsights.com' webblox/sw.js \
+	|| die "DIRECT_HOSTS patch did not apply — app.js/sw.js changed upstream?"
 
 log "installing dependencies"
-bun install --silent
+if [[ -f bun.lock || -f bun.lockb ]]; then
+	bun install --frozen-lockfile --silent
+else
+	bun install --silent
+fi
 
 log "building static assets"
 bun scripts/build.mjs
