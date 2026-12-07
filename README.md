@@ -33,28 +33,22 @@ GitHub Pages **cannot** host this. It needs a long-running Bun process and WebSo
 
 ---
 
-## Publish to GitHub
+## This repository
 
-This folder is already a git repository with one commit. Create an **empty** repo on GitHub
-(no README, no licence, no `.gitignore`), then from this folder:
-
-```bash
-git config user.name  "Your Name"          # skip if already set on this machine
-git config user.email "you@example.com"
-git commit --amend --reset-author --no-edit   # replace the placeholder author; do this BEFORE the first push
-git remote add origin https://github.com/<you>/weblox-vps.git
-git push -u origin main
-```
-
-With the GitHub CLI, replace the last two lines (keep the identity fix above):
+Private, at <https://github.com/995465698756624895295rizz/weblox-vps>.
 
 ```bash
-gh auth login
-gh repo create weblox-vps --private --source=. --remote=origin --push
+git clone https://github.com/995465698756624895295rizz/weblox-vps.git
 ```
 
-Amending after a push rewrites published history and needs `git push --force`, so fix the
-author first.
+Push changes with `git push` from `main`. To make it public:
+
+```bash
+gh repo edit --visibility public --accept-visibility-change-consequences
+```
+
+Keep it private unless you are sure: the deployment exposes an instance with no login of its
+own, and anyone with the URL is running code your server serves.
 
 ---
 
@@ -63,7 +57,7 @@ author first.
 On the VPS, as root:
 
 ```bash
-git clone https://github.com/<you>/weblox-vps.git
+git clone https://github.com/995465698756624895295rizz/weblox-vps.git
 cd weblox-vps
 sudo ./deploy/install.sh
 ```
