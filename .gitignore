@@ -22,3 +22,6 @@ desktop.ini
 
 # Freebuff local tool state
 .freebuff/
+
+# Site deploy staging (built assets, not source)
+deploy-artifacts/
