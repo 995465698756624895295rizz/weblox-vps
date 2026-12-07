@@ -3,6 +3,7 @@
 
 WEBLOX_DIR="${WEBLOX_DIR:-/opt/weblox}"
 WEBLOX_USER="${WEBLOX_USER:-weblox}"
+WEBLOX_HOME="${WEBLOX_HOME:-/var/lib/weblox}"
 BUN_INSTALL_DIR="${BUN_INSTALL_DIR:-/opt/bun}"
 ENV_FILE="${ENV_FILE:-/etc/weblox/weblox.env}"
 BUN="${BUN_INSTALL_DIR}/bin/bun"
@@ -24,7 +25,7 @@ configured_port() {
 
 run_as_weblox() {
 	runuser -u "${WEBLOX_USER}" -- \
-		env HOME=/var/lib/weblox BUN_INSTALL="${BUN_INSTALL_DIR}" "$@"
+		env HOME="${WEBLOX_HOME}" BUN_INSTALL="${BUN_INSTALL_DIR}" "$@"
 }
 
 install_deps() {

@@ -5,6 +5,7 @@
 #   sudo ./deploy/install.sh
 #
 # Overrides: WEBLOX_REF  WEBLOX_PORT  WEBLOX_HOST  WEBLOX_DIR  WEBLOX_USER
+#            WEBLOX_HOME  BUN_INSTALL_DIR  ENV_FILE
 set -euo pipefail
 
 WEBLOX_REPO="${WEBLOX_REPO:-https://github.com/puiaiu/weblox.git}"
@@ -12,6 +13,7 @@ WEBLOX_REPO="${WEBLOX_REPO:-https://github.com/puiaiu/weblox.git}"
 WEBLOX_REF="${WEBLOX_REF:-cf9f4549e4ad1d49db0102fb4cbcd132d1569394}"
 WEBLOX_HOST="${WEBLOX_HOST:-127.0.0.1}"
 WEBLOX_PORT="${WEBLOX_PORT:-8082}"
+WEBLOX_HOME="${WEBLOX_HOME:-/var/lib/weblox}"
 SERVICE_FILE="/etc/systemd/system/weblox.service"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +24,7 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 require_root
 command -v apt-get   >/dev/null 2>&1 || die "this script targets Debian/Ubuntu (apt-get not found)"
 command -v systemctl >/dev/null 2>&1 || die "systemd is required"
-[[ -f "${SCRIPT_DIR}/weblox.service" ]] || die "weblox.service is missing next to this script"
+[[ -f "${SCRIPT_DIR}/weblox.service.in" ]] || die "weblox.service.in is missing next to this script"
 [[ -f "${REPO_ROOT}/.env.example" ]]   || die ".env.example is missing from the repository root"
 
 mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
@@ -56,9 +58,16 @@ fi
 
 if ! id -u "${WEBLOX_USER}" >/dev/null 2>&1; then
 	log "creating system user ${WEBLOX_USER}"
-	useradd --system --user-group --create-home --home-dir /var/lib/weblox --shell /usr/sbin/nologin "${WEBLOX_USER}"
+	# --user-group only when the group is absent: a group left behind by a partial
+	# uninstall would otherwise make useradd abort with "group already exists".
+	user_group=()
+	if ! getent group "${WEBLOX_USER}" >/dev/null 2>&1; then
+		user_group=(--user-group)
+	fi
+	useradd --system ${user_group[@]+"${user_group[@]}"} --create-home \
+		--home-dir "${WEBLOX_HOME}" --shell /usr/sbin/nologin "${WEBLOX_USER}"
 fi
-install -d -o "${WEBLOX_USER}" -g "${WEBLOX_USER}" -m 0750 /var/lib/weblox
+install -d -o "${WEBLOX_USER}" -g "${WEBLOX_USER}" -m 0750 "${WEBLOX_HOME}"
 
 if [[ -d "${WEBLOX_DIR}/.git" ]]; then
 	log "reusing the checkout at ${WEBLOX_DIR}"
@@ -98,10 +107,24 @@ chmod 0640 "${ENV_FILE}"
 effective_port="$(configured_port)"
 
 log "installing and starting weblox.service"
-install -m 0644 "${SCRIPT_DIR}/weblox.service" "${SERVICE_FILE}"
+# Render the unit from the same variables the rest of the script provisions
+# with, so an overridden user/dir/bun path cannot leave the service pointing
+# at defaults that were never installed.
+rendered_unit="$(mktemp)"
+sed -e "s|@WEBLOX_USER@|${WEBLOX_USER}|g" \
+	-e "s|@WEBLOX_HOME@|${WEBLOX_HOME}|g" \
+	-e "s|@WEBLOX_DIR@|${WEBLOX_DIR}|g" \
+	-e "s|@BUN_INSTALL_DIR@|${BUN_INSTALL_DIR}|g" \
+	-e "s|@BUN@|${BUN}|g" \
+	-e "s|@ENV_FILE@|${ENV_FILE}|g" \
+	"${SCRIPT_DIR}/weblox.service.in" > "${rendered_unit}"
+install -m 0644 "${rendered_unit}" "${SERVICE_FILE}"
+rm -f "${rendered_unit}"
 systemctl daemon-reload
 systemctl enable weblox >/dev/null 2>&1 || true
-systemctl restart weblox
+if ! systemctl restart weblox; then
+	die "weblox.service failed to start — journalctl -u weblox -n 60 --no-pager"
+fi
 
 log "waiting for the service to answer"
 wait_healthy "${effective_port}" \

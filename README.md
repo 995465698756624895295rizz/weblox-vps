@@ -165,7 +165,7 @@ deploy/
   update.sh                   # pull a new upstream commit, rebuild, restart
   tunnel-setup.sh             # Cloudflare Tunnel: config, DNS, service
   lib.sh                      # shared helpers for the three scripts
-  weblox.service              # systemd unit (hardened, 127.0.0.1 only)
+  weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress
 .env.example                  # runtime settings -> /etc/weblox/weblox.env
@@ -203,6 +203,7 @@ sudo systemctl disable --now weblox
 sudo rm -f /etc/systemd/system/weblox.service
 sudo rm -rf /opt/weblox /etc/weblox /var/lib/weblox /opt/bun
 sudo userdel weblox
+sudo groupdel weblox
 sudo systemctl daemon-reload
 ```
 
@@ -215,7 +216,7 @@ sudo systemctl daemon-reload
 | Blank page, console says `SharedArrayBuffer is not defined` | A proxy stripped `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy`. Do not rewrite or cache `/blox/` responses; Cloudflare Rocket Loader must be off. |
 | Boots, then "engine failed to load" | Engine never fetched. Run `cd /opt/weblox && sudo -u weblox env HOME=/var/lib/weblox /opt/bun/bin/bun scripts/fetch-webblox.mjs`. |
 | `fetch:webblox` fails with HTTP 403/404 | Your VPS IP or DNS is filtered from `setup.rbxcdn.com`. Check outbound HTTPS and DNS. |
-| `fetch:webblox` fails with `fetch is not defined` | The distro's `nodejs` is too old. The scripts already fall back to running the fetcher under Bun; if you are running it by hand, use `/opt/bun/bin/bun` as shown above. |
+| `fetch:webblox` fails immediately | The package script shells out to `node`, which is not installed; Bun is expected to supply that shim. The installer falls back to running the fetcher directly under Bun. By hand: `/opt/bun/bin/bun scripts/fetch-webblox.mjs`. |
 | Service restarts in a loop | `journalctl -u weblox -n 50`. Usually a missing `bun install` or an unreadable `vendor/webblox/engine`. |
 | Page loads but games never connect | WebSocket to `/wisp/` is blocked. Confirm the tunnel/reverse proxy forwards upgrades, and that the host whitelist in `server.ts` still matches Roblox's current domains. |
 | OOM-killed mid-game | Under 8 GB RAM. Add swap or a bigger instance. |
