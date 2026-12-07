@@ -70,13 +70,20 @@ page.
 ./deploy/workers/build.sh
 ```
 
-That clones the fork at a pinned commit, patches one thing, builds `public/`, bundles the worker
-and stages everything under `deploy-artifacts/weblox/` (gitignored). Deploy that directory's
-`deploy.json` with the Sites manifest. `deploy/workers/site.txt` records the project id.
+That clones the fork at a pinned commit, applies the three fixes below, builds `public/`, bundles
+the worker and stages everything under `deploy-artifacts/weblox/` (gitignored). Deploy that
+directory's `deploy.json` with the Sites manifest. `deploy/workers/site.txt` records the project id.
 
-The patch: Cloudflare injects its analytics beacon into the served HTML, and the service worker
-relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
-build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
+The fixes it applies:
+
+- **Analytics beacon.** Cloudflare injects its beacon into the served HTML, and the service worker
+  relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
+  build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
+- **Relay sockets.** `deploy/workers/patches/wisp.ts` queues streams past the Worker's handful of
+  outbound sockets instead of failing them instantly. Its upstream file is hash-pinned, so a fork
+  update fails the build rather than being silently discarded.
+- **Visitor honesty.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, adds a
+  dismissible notice, and disables the launcher's inert "Sign in" control.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
 `js.rbxcdn.com` and `metrics.roblox.com`, and Roblox's home feed renders through the proxy. Sign-in
@@ -272,6 +279,9 @@ sudo systemctl daemon-reload
   anyone who compromises it. Handing that to someone else is credential interception whether
   or not you intend it, which is why this should stay single-user. Keep it behind Access or
   basic auth, and only ever sign in on an instance you control.
+- **The published mirror is a demo, not a way in.** <https://weblox-wsvesr.freebuff.site> is public
+  and unauthenticated. It cannot complete a sign-in (see the Workers section), so no credentials
+  reach it — keep it that way, and never sign in on an instance you do not control.
 - **Rate limits and bans.** Heavy proxied traffic may get the VPS IP flagged by Roblox.
 - **Ephemeral engine.** Upstream fetches a live client build; Roblox can change or block it at
   any time and this deployment will break until upstream adapts.
