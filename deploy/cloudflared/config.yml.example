@@ -1,0 +1,24 @@
+# Cloudflare Tunnel ingress for Webblox (Option A: no inbound ports).
+#
+# Usually generated for you by deploy/tunnel-setup.sh. By hand:
+#
+#   sudo cp deploy/cloudflared/config.yml.example /etc/cloudflared/config.yml
+#   sudo $EDITOR /etc/cloudflared/config.yml
+#   cloudflared tunnel route dns weblox blox.example.com
+#   sudo cloudflared service install && sudo systemctl enable --now cloudflared
+#
+# Replace <TUNNEL_UUID> and blox.example.com with your own values.
+# WebSocket upgrades are handled by cloudflared automatically.
+
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: blox.example.com
+    service: http://127.0.0.1:8082
+    originRequest:
+      connectTimeout: 30s
+      tcpKeepAlive: 30s
+      # Keep the public hostname in Host so the app builds correct URLs.
+      httpHostHeader: blox.example.com
+  - service: http_status:404

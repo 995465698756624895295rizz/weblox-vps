@@ -1,0 +1,9 @@
+# Deployed on Linux: never let a Windows checkout commit CRLF into these files,
+# or the shebang becomes "bad interpreter" on the VPS.
+* text=auto eol=lf
+*.sh text eol=lf
+*.service text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.example text eol=lf
+Caddyfile text eol=lf

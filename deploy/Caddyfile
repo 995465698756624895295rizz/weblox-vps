@@ -1,0 +1,42 @@
+# Caddy reverse proxy for Webblox (Option B: public IP + real domain).
+#
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+#   sudo sed -i 's/blox.example.com/your.domain/' /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# Caddy provisions TLS automatically and proxies WebSocket upgrades
+# (needed for /wisp/) with no extra directive.
+
+blox.example.com {
+	# Do NOT enable `encode` here. The app already serves WebClient.wasm from a
+	# pre-compressed .gz sibling; re-compressing or buffering the response can
+	# break the engine.
+
+	reverse_proxy 127.0.0.1:8082 {
+		# Stream responses instead of buffering them.
+		flush_interval -1
+
+		# Caddy already proxies upgrades and applies no read/write timeout by
+		# default; the only thing the long-lived wisp socket needs is a dial cap.
+		transport http {
+			dial_timeout 10s
+		}
+
+		header_up Host {host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	# Uncomment to require a password before the client page is served.
+	# Generate a hash with: caddy hash-password
+	#
+	# Caddy < 2.8 uses `basicauth`; 2.8+ renamed it to `basic_auth`.
+	# basicauth {
+	# 	you $2a$14$REPLACE_WITH_GENERATED_HASH
+	# }
+
+	header {
+		# Never let the server banner leak, and never touch the cross-origin
+		# isolation headers the WASM engine depends on.
+		-Server
+	}
+}

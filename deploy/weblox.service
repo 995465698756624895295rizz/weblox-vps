@@ -1,0 +1,39 @@
+[Unit]
+Description=Weblox (self-hosted Roblox browser client)
+Documentation=https://github.com/puiaiu/weblox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=weblox
+Group=weblox
+WorkingDirectory=/opt/weblox
+EnvironmentFile=/etc/weblox/weblox.env
+Environment=HOME=/var/lib/weblox
+Environment=BUN_INSTALL=/opt/bun
+ExecStart=/opt/bun/bin/bun server.ts
+Restart=always
+RestartSec=5
+
+# Give a hung client room to finish before the supervisor kills it.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+StateDirectory=weblox
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

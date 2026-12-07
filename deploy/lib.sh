@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Shared helpers for the deploy scripts. Sourced, never executed directly.
+
+WEBLOX_DIR="${WEBLOX_DIR:-/opt/weblox}"
+WEBLOX_USER="${WEBLOX_USER:-weblox}"
+BUN_INSTALL_DIR="${BUN_INSTALL_DIR:-/opt/bun}"
+ENV_FILE="${ENV_FILE:-/etc/weblox/weblox.env}"
+BUN="${BUN_INSTALL_DIR}/bin/bun"
+
+log()  { printf '\033[1;34m[weblox]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[weblox]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[weblox]\033[0m %s\n' "$*" >&2; exit 1; }
+
+require_root() {
+	[[ ${EUID} -eq 0 ]] || die "run as root: sudo $0"
+}
+
+# Listen port from the environment file, falling back to the app default.
+configured_port() {
+	local port
+	port="$(awk -F= '/^PORT=/ {v = $2; sub(/#.*/, "", v); gsub(/[[:space:]]/, "", v); print v; exit}' "${ENV_FILE}" 2>/dev/null || true)"
+	printf '%s\n' "${port:-8082}"
+}
+
+run_as_weblox() {
+	runuser -u "${WEBLOX_USER}" -- \
+		env HOME=/var/lib/weblox BUN_INSTALL="${BUN_INSTALL_DIR}" "$@"
+}
+
+install_deps() {
+	if [[ -f "${WEBLOX_DIR}/bun.lock" ]] \
+		&& run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' install --frozen-lockfile"; then
+		return 0
+	fi
+	warn "strict install failed; retrying without --frozen-lockfile"
+	run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' install"
+}
+
+# package.json runs the fetcher through `node`; older distro node builds have no
+# global fetch, so fall back to Bun, which implements the node: APIs it uses.
+fetch_engine() {
+	if run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' run fetch:webblox"; then
+		return 0
+	fi
+	warn "package script failed; running the fetcher under bun instead"
+	run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' scripts/fetch-webblox.mjs"
+}
+
+wait_healthy() {
+	local port="${1:-8082}" attempt
+	for attempt in $(seq 1 40); do
+		if curl -fsS -o /dev/null --max-time 3 "http://127.0.0.1:${port}/blox/"; then
+			log "healthy at http://127.0.0.1:${port}/blox/"
+			return 0
+		fi
+		sleep 2
+	done
+	return 1
+}

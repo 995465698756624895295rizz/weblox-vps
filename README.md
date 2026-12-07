@@ -1,0 +1,217 @@
+# weblox-vps
+
+Deployment wrapper that runs **[puiaiu/weblox](https://github.com/puiaiu/weblox)** on your own
+VPS behind a tunnel, so it is reachable at your own domain.
+
+Weblox is a self-hosted copy of Roblox's official browser client (`WebClientApp`). Your server
+serves the client page and the engine (downloaded from Roblox's CDN at install time), and relays
+the client's traffic through a Wisp/Scramjet tunnel. The relay is whitelisted to Roblox's
+hosts — `roblox.com`, `rbxcdn.com`, `robloxlabs.com`, plus the CAPTCHA providers
+`arkoselabs.com` and `funcaptcha.com`, on port 443 only. It is **not** a general-purpose open
+proxy.
+
+This repo is only the deployment layer: a pinned upstream commit, a hardened systemd unit,
+reverse-proxy and tunnel configs, and scripts. The application code lives upstream.
+
+> **Not affiliated with Roblox Corporation.** Upstream is MIT-licensed. Running an unofficial
+> client against Roblox violates the Roblox Terms of Use and can get the account that signs in
+> banned. Read [Risks](#risks) before you deploy.
+
+---
+
+## What you need
+
+| | |
+|---|---|
+| OS | Debian 12+ or Ubuntu 22.04+ (x86_64 or arm64) |
+| RAM | **8 GB recommended** — the WASM engine is heavy |
+| Disk | ~3 GB free (engine source + ~100 MB binary + gzip copy + deps) |
+| Network | Outbound HTTPS to `setup.rbxcdn.com`, `clientsettings.roblox.com`, and Roblox hosts |
+| Domain | A hostname you control, for the tunnel |
+
+GitHub Pages **cannot** host this. It needs a long-running Bun process and WebSocket upgrades.
+
+---
+
+## Publish to GitHub
+
+This folder is already a git repository with one commit. Create an **empty** repo on GitHub
+(no README, no licence, no `.gitignore`), then from this folder:
+
+```bash
+git config user.name  "Your Name"          # skip if already set on this machine
+git config user.email "you@example.com"
+git commit --amend --reset-author --no-edit   # replace the placeholder author; do this BEFORE the first push
+git remote add origin https://github.com/<you>/weblox-vps.git
+git push -u origin main
+```
+
+With the GitHub CLI, replace the last two lines (keep the identity fix above):
+
+```bash
+gh auth login
+gh repo create weblox-vps --private --source=. --remote=origin --push
+```
+
+Amending after a push rewrites published history and needs `git push --force`, so fix the
+author first.
+
+---
+
+## Quick start
+
+On the VPS, as root:
+
+```bash
+git clone https://github.com/<you>/weblox-vps.git
+cd weblox-vps
+sudo ./deploy/install.sh
+```
+
+The script installs Bun, clones upstream at the pinned commit, downloads the engine, installs
+`weblox.service`, and starts it on `127.0.0.1:8082`.
+
+Confirm it is alive before exposing it:
+
+```bash
+curl -sI http://127.0.0.1:8082/blox/ | head -1     # expect: HTTP/1.1 200 OK
+systemctl status weblox --no-pager
+```
+
+Then pick one of the two exposure methods below.
+
+---
+
+## Option A — Cloudflare Tunnel (no open ports)
+
+Use this when the VPS has no public inbound IP, or you do not want to expose ports 80/443.
+
+```bash
+sudo ./deploy/tunnel-setup.sh blox.example.com
+```
+
+That script assumes `cloudflared` is installed ([instructions](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/))
+and `cloudflared tunnel login` has been run once. It creates or reuses a tunnel named `weblox`,
+renders `/etc/cloudflared/config.yml`, routes DNS, and installs the service.
+
+It refuses to overwrite a `config.yml` it did not write, because that file may route other
+services on the same host — merge the ingress entry by hand, or re-run with `FORCE=1` (a
+timestamped backup is always taken first). The same is done by hand as: `cloudflared tunnel
+create weblox`, copy `deploy/cloudflared/config.yml.example` with the UUID and hostname
+substituted, `cloudflared tunnel route dns weblox <hostname>`, then `cloudflared service install`.
+
+WebSockets are proxied transparently. In the Cloudflare dashboard, turn **off** Rocket Loader
+and any HTML auto-minification for this hostname — they can break the WASM boot.
+
+### Option A.1 — lock it down (strongly recommended)
+
+Weblox has **no authentication of its own**. Anyone who reaches the URL gets a client page and
+can sign in through your server. Either:
+
+- Put the hostname behind **Cloudflare Access** (Zero Trust → Access → Applications), or
+- Keep DNS private and reach it over Tailscale/WireGuard, or
+- Front it with basic auth in Caddy (`basicauth`, or `basic_auth` on Caddy 2.8+).
+
+Do not publish an open instance for other people to log into.
+
+---
+
+## Option B — Caddy with a real domain (ports 80/443)
+
+Use this when the VPS has a public IP and you want Caddy to manage TLS.
+
+```bash
+sudo apt-get install -y caddy
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+sudo $EDITOR /etc/caddy/Caddyfile          # set your domain
+sudo systemctl reload caddy
+```
+
+Caddy obtains a certificate automatically and proxies WebSocket upgrades without extra config.
+`flush_interval -1` is already set so the client's streaming responses are not buffered.
+
+---
+
+## Layout
+
+```
+deploy/
+  install.sh                  # bootstrap a fresh VPS, idempotent
+  update.sh                   # pull a new upstream commit, rebuild, restart
+  tunnel-setup.sh             # Cloudflare Tunnel: config, DNS, service
+  lib.sh                      # shared helpers for the three scripts
+  weblox.service              # systemd unit (hardened, 127.0.0.1 only)
+  Caddyfile                   # Option B reverse proxy
+  cloudflared/config.yml.example   # Option A tunnel ingress
+.env.example                  # runtime settings -> /etc/weblox/weblox.env
+```
+
+`install.sh` copies `.env.example` to `/etc/weblox/weblox.env` and substitutes `HOST`/`PORT`;
+that file is the single source of runtime settings and is never overwritten on re-run.
+Changing `HOST` to `0.0.0.0` opens the app to the network — only do that if nothing is in front
+of it.
+
+---
+
+## Operating it
+
+```bash
+systemctl status weblox --no-pager
+journalctl -u weblox -f                 # live logs
+systemctl restart weblox
+```
+
+**Update upstream:**
+
+```bash
+sudo ./deploy/update.sh                 # track upstream main
+sudo ./deploy/update.sh <commit-sha>    # pin a specific commit
+```
+
+The engine is re-fetched on update because the client upload id changes; a stale
+`WebClient.js` will not boot against a new `WebClient.wasm`.
+
+**Remove everything:**
+
+```bash
+sudo systemctl disable --now weblox
+sudo rm -f /etc/systemd/system/weblox.service
+sudo rm -rf /opt/weblox /etc/weblox /var/lib/weblox /opt/bun
+sudo userdel weblox
+sudo systemctl daemon-reload
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Blank page, console says `SharedArrayBuffer is not defined` | A proxy stripped `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy`. Do not rewrite or cache `/blox/` responses; Cloudflare Rocket Loader must be off. |
+| Boots, then "engine failed to load" | Engine never fetched. Run `cd /opt/weblox && sudo -u weblox env HOME=/var/lib/weblox /opt/bun/bin/bun scripts/fetch-webblox.mjs`. |
+| `fetch:webblox` fails with HTTP 403/404 | Your VPS IP or DNS is filtered from `setup.rbxcdn.com`. Check outbound HTTPS and DNS. |
+| `fetch:webblox` fails with `fetch is not defined` | The distro's `nodejs` is too old. The scripts already fall back to running the fetcher under Bun; if you are running it by hand, use `/opt/bun/bin/bun` as shown above. |
+| Service restarts in a loop | `journalctl -u weblox -n 50`. Usually a missing `bun install` or an unreadable `vendor/webblox/engine`. |
+| Page loads but games never connect | WebSocket to `/wisp/` is blocked. Confirm the tunnel/reverse proxy forwards upgrades, and that the host whitelist in `server.ts` still matches Roblox's current domains. |
+| OOM-killed mid-game | Under 8 GB RAM. Add swap or a bigger instance. |
+
+---
+
+## Risks
+
+- **Terms of Use.** This is an unofficial client. Roblox does not support it and may suspend
+  accounts that use it. Sign in with an account you can afford to lose, not your main.
+- **You serve the code that people sign in with.** The Wisp relay carries TLS, so an honest
+  server never sees plaintext credentials. But the operator controls the client page, the
+  engine files and the relay bundle — whoever runs the server can alter them, and so could
+  anyone who compromises it. Handing that to someone else is credential interception whether
+  or not you intend it, which is why this should stay single-user. Keep it behind Access or
+  basic auth, and only ever sign in on an instance you control.
+- **Rate limits and bans.** Heavy proxied traffic may get the VPS IP flagged by Roblox.
+- **Ephemeral engine.** Upstream fetches a live client build; Roblox can change or block it at
+  any time and this deployment will break until upstream adapts.
+
+## Credits
+
+- [puiaiu/weblox](https://github.com/puiaiu/weblox) — the application (MIT)
+- [Mercury Workshop](https://github.com/MercuryWorkshop) — Scramjet, Epoxy, Wisp
