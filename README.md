@@ -35,15 +35,14 @@ GitHub Pages **cannot** host this. It needs a long-running Bun process and WebSo
 
 ## This repository
 
-Private, at <https://github.com/995465698756624895295rizz/weblox-vps>.
+Private, at <https://github.com/995465698756624895295rizz/weblox-vps>. Cloning is covered once,
+in [Quick start](#quick-start); this section is only about the GitHub side.
 
-```bash
-git clone https://github.com/995465698756624895295rizz/weblox-vps.git
-```
+Push changes with `git push` from `main`, from a machine already signed in to GitHub. If a push
+seems to hang, a credential window is probably waiting behind other windows; `gh auth setup-git`
+makes git use the CLI's stored login instead of prompting.
 
-Push changes with `git push` from `main`. If a push seems to hang, a credential window is
-probably waiting behind other windows; `gh auth setup-git` makes git use the CLI's stored login
-instead of prompting. To make it public:
+To make it public:
 
 ```bash
 gh repo edit --visibility public --accept-visibility-change-consequences
@@ -56,18 +55,38 @@ own, and anyone with the URL is running code your server serves.
 
 ## Quick start
 
-This repo is private, so a bare `git clone` on a fresh VPS fails — GitHub does not accept a
-password over HTTPS. Pick one before you start:
+Minimal Debian/Ubuntu images ship without git, and the installer cannot fetch it for you — it
+runs only after the repo is cloned:
 
-- **Deploy key (recommended for a server):** add the VPS's public key under *Settings → Deploy
-  keys* with write access **off**, then clone with `git@github.com:995465698756624895295rizz/weblox-vps.git`.
-- **Fine-grained token, used once:**
-  `git clone https://<token>@github.com/995465698756624895295rizz/weblox-vps.git`, then
-  `git remote set-url origin https://github.com/995465698756624895295rizz/weblox-vps.git` so the
-  token is not left behind in `.git/config`.
-- **Make it public** (see [This repository](#this-repository)) and clone normally.
+```bash
+sudo apt-get update && sudo apt-get install -y git
+```
 
-Then, on the VPS as root:
+This repo is private, so a bare `git clone` fails: GitHub does not accept a password over HTTPS.
+Pick one.
+
+**Deploy key** — recommended for a server, read-only, revocable per machine. Generate a key if
+the VPS has none, add the public half under *Settings → Deploy keys* with write access **off**,
+then clone:
+
+```bash
+ssh-keygen -t ed25519 -C weblox-vps -f ~/.ssh/weblox_vps -N ''
+cat ~/.ssh/weblox_vps.pub
+git clone git@github.com:995465698756624895295rizz/weblox-vps.git
+```
+
+**Fine-grained token, used once** — the leading space keeps the command out of `~/.bash_history`
+on shells with `HISTCONTROL=ignorespace`; the second line removes the token from `.git/config`:
+
+```bash
+ git clone https://<token>@github.com/995465698756624895295rizz/weblox-vps.git
+git remote set-url origin https://github.com/995465698756624895295rizz/weblox-vps.git
+```
+
+**Public** — make it public (see [This repository](#this-repository)), then clone over HTTPS with
+no credentials.
+
+Then, as root:
 
 ```bash
 cd weblox-vps
