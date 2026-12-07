@@ -75,6 +75,14 @@ The patch: Cloudflare injects its analytics beacon into the served HTML, and the
 relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
 build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
 
+**What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
+`js.rbxcdn.com` and `metrics.roblox.com`, and Roblox's home feed renders through the proxy. Sign-in
+does **not** work: the login page pulls ~120 scripts, they arrive through the relay as 500s
+(`tls handshake eof`), and `#react-login-web-app` stays empty — no username or password field — after
+waiting a minute. `deploy/workers/patches/wisp.ts` queues streams once the Worker's handful of
+outbound sockets is used up, which did **not** fix it. So the WASM client never boots and no game
+can be joined on this host; the VPS path above is the one that actually plays.
+
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
 `Cross-Origin-Embedder-Policy` headers the WASM engine requires.

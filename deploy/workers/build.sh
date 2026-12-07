@@ -12,7 +12,8 @@ FORK_REPO="${FORK_REPO:-https://github.com/ninzpy/Robot.git}"
 # Pinned to the commit this deployment was built and verified against.
 FORK_COMMIT="${FORK_COMMIT:-8422d848a63ae5068ad9de4aae64c2622d532c55}"
 WORK_DIR="${WORK_DIR:-${TMPDIR:-/tmp}/weblox-workers}"
-SITE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/deploy-artifacts/weblox"
+SELF_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SITE_DIR="$(cd -- "${SELF_DIR}/../.." && pwd)/deploy-artifacts/weblox"
 
 log() { printf '\033[1;34m[workers]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[workers]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -47,6 +48,15 @@ fi
 # restore the 502 on every page load. Fail instead.
 grep -q 'static.cloudflareinsights.com' webblox/sw.js \
 	|| die "DIRECT_HOSTS patch did not apply — app.js/sw.js changed upstream?"
+
+# The relay opens one connect() per stream, but a Worker may hold only a handful
+# of outbound sockets, so roblox.com/login's ~120 scripts failed with handshake
+# EOF and the login form never mounted. This replaces the relay with a version
+# that queues streams over the cap. See deploy/workers/patches/wisp.ts.
+log "patching the Wisp relay for the per-invocation socket cap"
+cp "${SELF_DIR}/patches/wisp.ts" src/wisp.ts
+grep -q 'const MAX_LIVE = 5;' src/wisp.ts \
+	|| die "wisp patch did not land — src/wisp.ts changed upstream?"
 
 log "installing dependencies"
 if [[ -f bun.lock || -f bun.lockb ]]; then
