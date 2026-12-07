@@ -79,13 +79,13 @@ if [[ -f "${CFG}" ]]; then
 		[[ "${FORCE:-0}" == "1" ]] || die "refusing to overwrite ${CFG}: it was not written by this script and may route other services.
 Add this entry to its ingress list yourself, or re-run with FORCE=1 to replace it:
   - hostname: ${DOMAIN}
-    service: http://127.0.0.1:${port}"
+    service: http://${host}:${port}"
 		warn "FORCE=1: replacing a config this script did not write"
 	elif ! grep -qF "hostname: ${DOMAIN}" "${CFG}"; then
 		[[ "${FORCE:-0}" == "1" ]] || die "${CFG} was written for a different hostname; replacing it would take that route offline.
 Re-run with FORCE=1 to replace it, or merge this entry into its ingress list by hand:
   - hostname: ${DOMAIN}
-    service: http://127.0.0.1:${port}"
+    service: http://${host}:${port}"
 		warn "FORCE=1: replacing the previous hostname in ${CFG}"
 	fi
 fi
@@ -101,11 +101,11 @@ fi
 	printf '%s\n' "${MARKER}"
 	sed -e "s|<TUNNEL_UUID>|${tunnel_uuid}|g" \
 		-e "s|blox.example.com|${DOMAIN}|g" \
-		-e "s|http://127.0.0.1:8082|http://127.0.0.1:${port}|g" \
+		-e "s|http://127.0.0.1:8082|$(sed_repl "http://${host}:${port}")|g" \
 		"${template}"
 } > "${CFG}"
 chmod 0640 "${CFG}"
-log "wrote ${CFG} for ${DOMAIN} -> 127.0.0.1:${port}"
+log "wrote ${CFG} for ${DOMAIN} -> ${host}:${port}"
 
 log "routing ${DOMAIN} to tunnel ${TUNNEL_NAME}"
 cloudflared tunnel route dns "${TUNNEL_NAME}" "${DOMAIN}" \

@@ -24,11 +24,15 @@ configured_port() {
 }
 
 # Address to probe. A wildcard bind is reachable on loopback, so probe there.
+# A bare IPv6 literal has to be bracketed to form a URL; an already-bracketed
+# one is passed through so it is not wrapped twice.
 configured_host() {
 	local host
 	host="$(awk -F= '/^HOST=/ {v = $2; sub(/#.*/, "", v); gsub(/[[:space:]]/, "", v); print v; exit}' "${ENV_FILE}" 2>/dev/null || true)"
 	case "${host}" in
 		"" | "0.0.0.0" | "::" | "[::]") printf '%s\n' "127.0.0.1" ;;
+		\[*\]) printf '%s\n' "${host}" ;;
+		*:*) printf '[%s]\n' "${host}" ;;
 		*) printf '%s\n' "${host}" ;;
 	esac
 }
