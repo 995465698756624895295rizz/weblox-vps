@@ -53,6 +53,13 @@ grep -q 'static.cloudflareinsights.com' webblox/sw.js \
 # of outbound sockets, so roblox.com/login's ~120 scripts failed with handshake
 # EOF and the login form never mounted. This replaces the relay with a version
 # that queues streams over the cap. See deploy/workers/patches/wisp.ts.
+# The patch is a whole-file copy, so fail if upstream's file is not the one the
+# patch was derived from — otherwise its changes would be silently thrown away.
+EXPECTED_WISP_SHA=611f2c4196c8097c51ac428de951224d25ff25be6db1fb60f71320af84c3fd30
+wisp_sha="$(git -C "${WORK_DIR}" show "${FORK_COMMIT}:src/wisp.ts" | sha256sum | cut -d' ' -f1)"
+if [[ "${wisp_sha}" != "${EXPECTED_WISP_SHA}" ]]; then
+	die "src/wisp.ts is not the version the relay patch was derived from — re-derive deploy/workers/patches/wisp.ts"
+fi
 log "patching the Wisp relay for the per-invocation socket cap"
 cp "${SELF_DIR}/patches/wisp.ts" src/wisp.ts
 grep -q 'const MAX_LIVE = 5;' src/wisp.ts \
@@ -79,6 +86,9 @@ rm -rf "${SITE_DIR}/public"
 mkdir -p "${SITE_DIR}/worker"
 cp -r public "${SITE_DIR}/public"
 cp dist/worker.js "${SITE_DIR}/worker/worker.js"
+
+log "adding noindex and the sign-in notice"
+"${SELF_DIR}/postbuild.sh" "${SITE_DIR}/public"
 
 cat > "${SITE_DIR}/deploy.json" <<'JSON'
 {
