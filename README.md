@@ -60,8 +60,11 @@ There is a second deployment path that needs no server at all: [ninzpy/Robot](ht
 Wisp relay, Workers Static Assets for the client, and the engine streamed from Roblox's CDN rather
 than stored, so nothing approaches the per-asset size limit.
 
-Live (Freebuff Sites, preview environment):
-<https://weblox-wsvesr-preview.freebuff.site>
+Live and public: <https://weblox-wsvesr.freebuff.site>
+
+Anyone with the link can open the launcher. It is an unauthenticated proxy of roblox.com, so
+keep the URL to people you trust — do not post it somewhere it turns into a phishing landing
+page.
 
 ```bash
 ./deploy/workers/build.sh

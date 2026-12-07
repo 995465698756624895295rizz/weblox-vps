@@ -1,6 +1,6 @@
 site id:      d3bb5532-99e3-417c-af57-548edcc23276
 name:         weblox
-environment:  preview (never published to production)
-url:          https://weblox-wsvesr-preview.freebuff.site
+environment:  production (published)
+url:          https://weblox-wsvesr.freebuff.site
 build:        ./deploy/workers/build.sh
 manifest:     deploy-artifacts/weblox/deploy.json (gitignored, generated)
