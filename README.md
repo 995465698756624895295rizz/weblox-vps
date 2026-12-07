@@ -82,11 +82,16 @@ The fixes it applies:
 - **Relay sockets.** Upstream's relay is used unchanged. A version that queued streams past the
   Worker's outbound-socket cap was tried and reverted: it did not make sign-in work, and upstream's
   fail-fast relay is less code to own.
+- **Thumbnails.** `deploy/workers/cdn.ts` adds a `/cdnfetch` route and the service worker sends
+  `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
+  thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
+  route refuses any host that is not Roblox's CDN.
 - **Visitor honesty.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, adds a
   dismissible notice, and disables the launcher's inert "Sign in" control.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
-`js.rbxcdn.com` and `metrics.roblox.com`, and Roblox's home feed renders through the proxy. Sign-in
+`js.rbxcdn.com` and `metrics.roblox.com`, and Roblox's home feed renders through the proxy with its
+thumbnails (served through `/cdnfetch`, not the relay). Sign-in
 does **not** work: the login page pulls ~120 scripts, they arrive through the relay as 500s
 (`tls handshake eof`), and `#react-login-web-app` stays empty — no username or password field — after
 waiting a minute. A Worker may hold only a handful of outbound sockets, which is why most of those

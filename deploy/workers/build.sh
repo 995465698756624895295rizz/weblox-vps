@@ -35,19 +35,12 @@ log "fork at $(git -C "${WORK_DIR}" rev-parse --short HEAD)"
 
 cd "${WORK_DIR}"
 
-# Cloudflare injects its analytics beacon into served HTML. The service worker
-# relays every cross-origin request and Wisp refuses that host, so without this
-# every page load produced a 502. Let it load directly, as cdnjs already does.
-if ! grep -q 'static.cloudflareinsights.com' webblox/sw.js; then
-	log "patching DIRECT_HOSTS for the analytics beacon"
-	sed 's|const DIRECT_HOSTS = new Set(\["cdnjs.cloudflare.com"\]);|const DIRECT_HOSTS = new Set(["cdnjs.cloudflare.com", "static.cloudflareinsights.com"]);|' \
-		webblox/sw.js > webblox/sw.js.tmp
-	mv webblox/sw.js.tmp webblox/sw.js
-fi
-# The sed silently no-ops if upstream rewrites that line, which would quietly
-# restore the 502 on every page load. Fail instead.
+log "patching the service worker and worker routes"
+bun "${SELF_DIR}/patch.mjs" "${WORK_DIR}"
 grep -q 'static.cloudflareinsights.com' webblox/sw.js \
-	|| die "DIRECT_HOSTS patch did not apply — app.js/sw.js changed upstream?"
+	|| die "beacon patch did not apply — sw.js changed upstream?"
+grep -q 'cdnfetch' src/worker.ts \
+	|| die "cdn route did not apply — worker.ts changed upstream?"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every

@@ -1,0 +1,56 @@
+// Serve public Roblox CDN assets with fetch() instead of the raw-TLS relay.
+//
+// A Worker may hold only a handful of simultaneous outbound sockets, so relaying
+// a feed of ~30 thumbnails exhausted the pool and every image past the first few
+// failed with a 502. fetch() has no such cap, and Roblox's CDN answers it fine
+// (that is how /blox/engine/WebClient.js is served). Only public CDN hosts are
+// allowed, so this cannot be used as a general proxy.
+const ALLOWED = /(^|\.)rbxcdn\.com$/i;
+
+const PASS = ["content-type", "content-length", "etag", "last-modified", "cache-control"];
+
+export async function handleCdn(request: Request): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("method not allowed", { status: 405 });
+  }
+  const raw = new URL(request.url).searchParams.get("url");
+  if (!raw) return new Response("missing url", { status: 400 });
+
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return new Response("bad url", { status: 400 });
+  }
+  if (target.protocol !== "https:" || !ALLOWED.test(target.hostname)) {
+    return new Response("host not allowed", { status: 403 });
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(target.toString(), {
+      method: request.method,
+      headers: {
+        accept: request.headers.get("accept") ?? "*/*",
+        "user-agent": "Roblox/WinInet",
+      },
+      cf: { cacheEverything: true, cacheTtl: 86400 },
+    });
+  } catch (error) {
+    return new Response(`upstream failed: ${String((error as Error)?.message ?? error)}`, { status: 502 });
+  }
+
+  const headers = new Headers();
+  for (const name of PASS) {
+    const value = upstream.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=86400");
+  // The page is cross-origin isolated, so an <img> of this response needs CORP.
+  headers.set("cross-origin-resource-policy", "cross-origin");
+
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    headers,
+  });
+}
