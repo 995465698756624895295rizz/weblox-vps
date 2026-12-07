@@ -15,6 +15,13 @@ export async function handleCdn(request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("method not allowed", { status: 405 });
   }
+  // Only pages on this site may use it: another origin hotlinking these bytes
+  // would spend the deployment's request quota on someone else's traffic.
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") {
+    return new Response("cross-site request refused", { status: 403 });
+  }
+
   const raw = new URL(request.url).searchParams.get("url");
   if (!raw) return new Response("missing url", { status: 400 });
 
