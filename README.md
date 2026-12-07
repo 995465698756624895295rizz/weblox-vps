@@ -25,7 +25,7 @@ reverse-proxy and tunnel configs, and scripts. The application code lives upstre
 |---|---|
 | OS | Debian 12+ or Ubuntu 22.04+ (x86_64 or arm64) |
 | RAM | **8 GB recommended** — the WASM engine is heavy |
-| Disk | ~3 GB free (engine source + ~100 MB binary + gzip copy + deps) |
+| Disk | ~1 GB free, 2 GB to be safe (measured: 100 MB engine + 34 MB gzip copy + 56 MB deps) |
 | Network | Outbound HTTPS to `setup.rbxcdn.com`, `clientsettings.roblox.com`, and Roblox hosts |
 | Domain | A hostname you control, for the tunnel |
 

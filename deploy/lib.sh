@@ -36,8 +36,9 @@ install_deps() {
 	run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' install"
 }
 
-# package.json runs the fetcher through `node`; older distro node builds have no
-# global fetch, so fall back to Bun, which implements the node: APIs it uses.
+# package.json shells out to `node`, which we do not install; Bun puts that shim
+# on PATH and implements the node: APIs the script uses. If a Bun build ever
+# stops providing it, run the fetcher file directly under Bun instead.
 fetch_engine() {
 	if run_as_weblox bash -lc "cd '${WEBLOX_DIR}' && '${BUN}' run fetch:webblox"; then
 		return 0

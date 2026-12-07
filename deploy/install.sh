@@ -33,7 +33,9 @@ fi
 log "installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl git unzip nodejs
+# nodejs is deliberately absent: the app runs on Bun, and Bun provides the `node`
+# shim the engine-fetch script needs. A distro node would only add an old runtime.
+apt-get install -y -qq --no-install-recommends ca-certificates curl git unzip
 
 if [[ ! -x "${BUN}" ]]; then
 	log "installing bun into ${BUN_INSTALL_DIR}"
@@ -54,7 +56,7 @@ fi
 
 if ! id -u "${WEBLOX_USER}" >/dev/null 2>&1; then
 	log "creating system user ${WEBLOX_USER}"
-	useradd --system --create-home --home-dir /var/lib/weblox --shell /usr/sbin/nologin "${WEBLOX_USER}"
+	useradd --system --user-group --create-home --home-dir /var/lib/weblox --shell /usr/sbin/nologin "${WEBLOX_USER}"
 fi
 install -d -o "${WEBLOX_USER}" -g "${WEBLOX_USER}" -m 0750 /var/lib/weblox
 
