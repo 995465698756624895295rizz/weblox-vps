@@ -40,7 +40,9 @@ log "refreshing the engine"
 fetch_engine || die "engine fetch failed — see Troubleshooting in README.md"
 
 log "restarting weblox.service"
-systemctl restart weblox
+if ! systemctl restart weblox; then
+	die "weblox.service failed to start — journalctl -u weblox -n 60 --no-pager"
+fi
 
-wait_healthy "$(configured_port)" \
+wait_healthy "$(configured_port)" "$(configured_host)" \
 	|| die "service did not come back up — journalctl -u weblox -n 60 --no-pager"

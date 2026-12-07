@@ -23,6 +23,22 @@ configured_port() {
 	printf '%s\n' "${port:-8082}"
 }
 
+# Address to probe. A wildcard bind is reachable on loopback, so probe there.
+configured_host() {
+	local host
+	host="$(awk -F= '/^HOST=/ {v = $2; sub(/#.*/, "", v); gsub(/[[:space:]]/, "", v); print v; exit}' "${ENV_FILE}" 2>/dev/null || true)"
+	case "${host}" in
+		"" | "0.0.0.0" | "::" | "[::]") printf '%s\n' "127.0.0.1" ;;
+		*) printf '%s\n' "${host}" ;;
+	esac
+}
+
+# Escape a value for use as a sed replacement with the | delimiter. A bare & in
+# the replacement expands to the whole match and a bare | ends the expression.
+sed_repl() {
+	printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+}
+
 run_as_weblox() {
 	runuser -u "${WEBLOX_USER}" -- \
 		env HOME="${WEBLOX_HOME}" BUN_INSTALL="${BUN_INSTALL_DIR}" "$@"
@@ -49,10 +65,10 @@ fetch_engine() {
 }
 
 wait_healthy() {
-	local port="${1:-8082}" attempt
+	local port="${1:-8082}" host="${2:-127.0.0.1}" attempt
 	for attempt in $(seq 1 40); do
-		if curl -fsS -o /dev/null --max-time 3 "http://127.0.0.1:${port}/blox/"; then
-			log "healthy at http://127.0.0.1:${port}/blox/"
+		if curl -fsS -o /dev/null --max-time 3 "http://${host}:${port}/blox/"; then
+			log "healthy at http://${host}:${port}/blox/"
 			return 0
 		fi
 		sleep 2

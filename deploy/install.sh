@@ -98,25 +98,27 @@ if [[ -f "${ENV_FILE}" ]]; then
 	log "keeping the existing environment file"
 else
 	install -m 0640 "${REPO_ROOT}/.env.example" "${ENV_FILE}"
-	sed -i -E "s|^HOST=.*|HOST=${WEBLOX_HOST}|; s|^PORT=.*|PORT=${WEBLOX_PORT}|" "${ENV_FILE}"
+	sed -i -E "s|^HOST=.*|HOST=$(sed_repl "${WEBLOX_HOST}")|; s|^PORT=.*|PORT=$(sed_repl "${WEBLOX_PORT}")|" "${ENV_FILE}"
 fi
 chown root:"${WEBLOX_USER}" "${ENV_FILE}"
 chmod 0640 "${ENV_FILE}"
 
-# The service reads this file, so it — not our own default — decides the port.
+# The service reads this file, so it — not our own default — decides where it
+# listens, and therefore where we probe.
 effective_port="$(configured_port)"
+effective_host="$(configured_host)"
 
 log "installing and starting weblox.service"
 # Render the unit from the same variables the rest of the script provisions
 # with, so an overridden user/dir/bun path cannot leave the service pointing
 # at defaults that were never installed.
 rendered_unit="$(mktemp)"
-sed -e "s|@WEBLOX_USER@|${WEBLOX_USER}|g" \
-	-e "s|@WEBLOX_HOME@|${WEBLOX_HOME}|g" \
-	-e "s|@WEBLOX_DIR@|${WEBLOX_DIR}|g" \
-	-e "s|@BUN_INSTALL_DIR@|${BUN_INSTALL_DIR}|g" \
-	-e "s|@BUN@|${BUN}|g" \
-	-e "s|@ENV_FILE@|${ENV_FILE}|g" \
+sed -e "s|@WEBLOX_USER@|$(sed_repl "${WEBLOX_USER}")|g" \
+	-e "s|@WEBLOX_HOME@|$(sed_repl "${WEBLOX_HOME}")|g" \
+	-e "s|@WEBLOX_DIR@|$(sed_repl "${WEBLOX_DIR}")|g" \
+	-e "s|@BUN_INSTALL_DIR@|$(sed_repl "${BUN_INSTALL_DIR}")|g" \
+	-e "s|@BUN@|$(sed_repl "${BUN}")|g" \
+	-e "s|@ENV_FILE@|$(sed_repl "${ENV_FILE}")|g" \
 	"${SCRIPT_DIR}/weblox.service.in" > "${rendered_unit}"
 install -m 0644 "${rendered_unit}" "${SERVICE_FILE}"
 rm -f "${rendered_unit}"
@@ -127,12 +129,12 @@ if ! systemctl restart weblox; then
 fi
 
 log "waiting for the service to answer"
-wait_healthy "${effective_port}" \
-	|| die "no response on 127.0.0.1:${effective_port} — inspect: journalctl -u weblox -n 60 --no-pager"
+wait_healthy "${effective_port}" "${effective_host}" \
+	|| die "no response on ${effective_host}:${effective_port} — inspect: journalctl -u weblox -n 60 --no-pager"
 
 cat <<EOF
 
-[weblox] running on 127.0.0.1:${effective_port}
+[weblox] running on ${effective_host}:${effective_port}
 
 Next: expose it at your domain with one of the two options in README.md
 

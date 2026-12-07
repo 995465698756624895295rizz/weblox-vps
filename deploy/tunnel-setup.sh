@@ -38,11 +38,12 @@ tunnel_uuid_of() {
 }
 
 port="$(configured_port)"
+host="$(configured_host)"
 if [[ ! -f "${ENV_FILE}" ]]; then
-	warn "${ENV_FILE} is missing; assuming port ${port} (run deploy/install.sh first)"
+	warn "${ENV_FILE} is missing; assuming ${host}:${port} (run deploy/install.sh first)"
 fi
-if ! curl -fsS -o /dev/null --max-time 3 "http://127.0.0.1:${port}/blox/"; then
-	warn "weblox is not answering on 127.0.0.1:${port}; start it with: systemctl start weblox"
+if ! curl -fsS -o /dev/null --max-time 3 "http://${host}:${port}/blox/"; then
+	warn "weblox is not answering on ${host}:${port}; start it with: systemctl start weblox"
 fi
 
 install -d -m 0700 "${CFG_DIR}"
