@@ -7,7 +7,9 @@
 // allowed, so this cannot be used as a general proxy.
 const ALLOWED = /(^|\.)rbxcdn\.com$/i;
 
-const PASS = ["content-type", "content-length", "etag", "last-modified", "cache-control"];
+// cache-control is deliberately not passed through: upstream sends no-cache, which
+// would refetch every thumbnail from Roblox on every page load.
+const PASS = ["content-type", "content-length", "etag", "last-modified"];
 
 export async function handleCdn(request: Request): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -30,6 +32,9 @@ export async function handleCdn(request: Request): Promise<Response> {
   try {
     upstream = await fetch(target.toString(), {
       method: request.method,
+      // Manual: following a redirect would leave the rbxcdn allowlist, turning this
+      // into a proxy for whatever host the redirect named.
+      redirect: "manual",
       headers: {
         accept: request.headers.get("accept") ?? "*/*",
         "user-agent": "Roblox/WinInet",
@@ -39,13 +44,16 @@ export async function handleCdn(request: Request): Promise<Response> {
   } catch (error) {
     return new Response(`upstream failed: ${String((error as Error)?.message ?? error)}`, { status: 502 });
   }
+  if (upstream.status >= 300 && upstream.status < 400) {
+    return new Response("redirect refused", { status: 502 });
+  }
 
   const headers = new Headers();
   for (const name of PASS) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }
-  if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=86400");
+  headers.set("cache-control", "public, max-age=86400");
   // The page is cross-origin isolated, so an <img> of this response needs CORP.
   headers.set("cross-origin-resource-policy", "cross-origin");
 
