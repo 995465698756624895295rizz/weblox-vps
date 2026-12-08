@@ -252,9 +252,9 @@ reports `{scale, fps, engine, pinned}`.
 - **Feed art is now the size a card can show.** A card is 208 px; the feed asked for 768×432 and now
   asks for 480×270 — the same image, 36,984 bytes instead of 67,158. The game dialog swaps the size
   in the URL, which the CDN serves from the same hash.
-- **The patcher keeps a ledger of applied edits** and checks it against the tree (exit 68) instead
-  of guessing from markers, which once matched another edit's text and shipped half a change. The
-  build resets the tree and deletes the ledger, so a second build is a clean no-op.
+- **The patcher applies every edit or fails.** It no longer decides "already applied" from a marker
+  in the text — a marker once matched another edit's output and shipped half a change — and since
+  the build resets the fork to its pin before patching, there is nothing to remember between runs.
 
 ## On a school Chromebook
 

@@ -14,16 +14,6 @@ if (!work) {
 
 let applied = 0;
 
-// Which edits have already run on this tree. A marker alone cannot answer that: later edits
-// insert into what earlier ones produced, and one edit's marker was once a fragment of
-// another's replacement, so the edit read as applied and was silently skipped. The ledger is
-// keyed by file and marker and removed by build.sh whenever the tree is reset.
-const stateFile = `${work}/.patch-applied.json`;
-let state = {};
-try {
-  state = JSON.parse(readFileSync(stateFile, "utf8"));
-} catch {}
-
 // The relay's protocol lives in this repo (wisp-core.ts) and is copied into the
 // fork with its Workers adapter, so the build and deploy/local/run.mjs drive one
 // implementation instead of two hand-kept copies.
@@ -40,8 +30,6 @@ const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
 
 function edit(rel, find, replace, marker) {
   const file = `${work}/${rel}`;
-  const key = `${rel}::${marker}`;
-  if (state[key]) return; // already applied by an earlier run
   const src = readFileSync(file, "utf8");
   let from = find;
   let to = replace;
@@ -53,9 +41,13 @@ function edit(rel, find, replace, marker) {
     from = crlf(find);
     to = crlf(replace);
   }
+  // Every marker is a fragment of the replacement, so it checks the edit's own definition:
+  // a marker that does not end up in the file means this pair is wrong, not that the tree is.
+  if (!to.includes(marker) && !to.includes(crlf(marker))) {
+    console.error(`[patch] the replacement for ${rel} does not contain its marker:\n${replace}`);
+    process.exit(67);
+  }
   writeFileSync(file, src.replace(from, to));
-  state[key] = true;
-  writeFileSync(stateFile, JSON.stringify(state));
   applied++;
 }
 
@@ -466,7 +458,6 @@ if (!css.includes(LOOK_MARKER)) {
 // hold the tab title from the start and nothing in the fork has to know it exists beyond
 // the one script tag.
 copyFileSync(fileURLToPath(new URL("./cloak.js", import.meta.url)), `${work}/webblox/cloak.js`);
-applied++;
 edit(
   "webblox/index.html",
   '<script type="module" src="host.js"></script>',
@@ -477,23 +468,11 @@ edit(
 // The resolution controller wraps the loader's own pixel-ratio hook, which only exists once
 // the player starts, so it has to be on the page before host.js gets that far.
 copyFileSync(fileURLToPath(new URL("./resolution.js", import.meta.url)), `${work}/webblox/resolution.js`);
-applied++;
 edit(
   "webblox/index.html",
   '<script src="cloak.js"></script>',
   '<script src="cloak.js"></script>\n  <script src="resolution.js"></script>',
   'src="resolution.js"',
 );
-
-// The ledger says an edit ran, so its marker has to be in the file. Without this a tree that
-// was reset under a surviving ledger applies nothing, exits 0, and ships the old copy.
-for (const key of Object.keys(state)) {
-  const [rel, marker] = key.split("::");
-  const text = readFileSync(`${work}/${rel}`, "utf8");
-  if (!text.includes(marker) && !text.includes(crlf(marker))) {
-    console.error(`[patch] the ledger says ${rel} is patched but its marker is missing`);
-    process.exit(68);
-  }
-}
 
 console.log(`[patch] applied ${applied} edit(s)`);

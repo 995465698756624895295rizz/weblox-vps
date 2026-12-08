@@ -35,9 +35,6 @@ git -C "${WORK_DIR}" checkout --quiet --detach "${FORK_COMMIT}" \
 # on a patched tree would otherwise run against edits from the last one.
 git -C "${WORK_DIR}" reset --hard --quiet "${FORK_COMMIT}" \
 	|| die "cannot reset ${WORK_DIR} to ${FORK_COMMIT}"
-# The reset does not touch untracked files, and the ledger of applied edits is one: left in
-# place it would claim edits the reset just undid.
-rm -f "${WORK_DIR}/.patch-applied.json"
 log "fork at $(git -C "${WORK_DIR}" rev-parse --short HEAD)"
 
 cd "${WORK_DIR}"
