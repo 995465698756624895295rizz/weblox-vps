@@ -246,14 +246,30 @@ edit(
 }`,
   `async function searchGames(query, limit = 30, useCurated = true) {
   const sessionId = crypto.randomUUID();
+  // The short list goes first when the query names one of its games: Roblox's ranking puts
+  // clones and event re-uploads beside the real experience.
+  const wanted = query.trim().toLowerCase();
+  const matches = useCurated && wanted.length >= 3
+    ? CURATED_GAMES.filter((game) => game.name.toLowerCase().includes(wanted))
+    : [];
+  const curated = matches.length ? await curatedGames(matches, false).catch(() => []) : [];
+  // Seeded with the curated ids, so a game that is also on the first API page is not repeated
+  // lower down: it stays where the short list put it.
+  const seen = new Set(curated.map((game) => game.universeId));
   const raw = [];
-  const seen = new Set();
   let token = "";
   // Roblox answers forty games per page and hands back a token for the next, which the old
   // version never asked for: a search found thirty games however many matched.
-  for (let page = 0; page < 4 && raw.length < limit; page += 1) {
+  for (let page = 0; page < 4 && curated.length + raw.length < limit; page += 1) {
     const params = new URLSearchParams({ searchQuery: query, pageToken: token, sessionId, pageType: "all" });
-    const search = await robloxJson(\`https://apis.roblox.com/search-api/omni-search?\${params}\`);
+    let search;
+    try {
+      search = await robloxJson(\`https://apis.roblox.com/search-api/omni-search?\${params}\`);
+    } catch (error) {
+      // Keep the pages that answered. Only fail when nothing at all came back.
+      if (!curated.length && !raw.length) throw error;
+      break;
+    }
     for (const group of search.searchResults ?? []) {
       if (group.contentGroupType !== "Game") continue;
       for (const game of group.contents ?? []) {
@@ -269,27 +285,20 @@ edit(
           players: game.playerCount,
           thumb: null,
         });
-        if (raw.length >= limit) break;
+        if (curated.length + raw.length >= limit) break;
       }
-      if (raw.length >= limit) break;
+      if (curated.length + raw.length >= limit) break;
     }
     token = search.nextPageToken ?? "";
     if (!token) break;
   }
-  // The short list goes first when the query names one of its games: Roblox's ranking puts
-  // clones and event re-uploads beside the real experience.
-  const wanted = query.trim().toLowerCase();
-  const matches = useCurated && wanted.length >= 3
-    ? CURATED_GAMES.filter((game) => game.name.toLowerCase().includes(wanted))
-    : [];
-  const curated = matches.length ? await curatedGames(matches, false).catch(() => []) : [];
-  const results = [...curated.filter((game) => !seen.has(game.universeId)), ...raw].slice(0, limit);
+  const results = [...curated, ...raw].slice(0, limit);
   if (!results.length) return [];
   const thumbs = await gameThumbs([...new Set(results.map((game) => game.universeId))]);
   for (const game of results) game.thumb = thumbs.get(game.universeId) ?? null;
   return results;
 }`,
-  "const curated = matches.length ? await curatedGames(matches, false)",
+  "Keep the pages that answered",
 );
 
 // The quick suggestions fire on every keystroke, so they keep one page and skip the short list.
@@ -342,6 +351,10 @@ async function curatedGames(only = CURATED_GAMES, withArt = true) {
       };
     })
     .filter(Boolean);
+}
+
+async function curatedRow() {
+  return { title: CURATED_ROW_TITLE, games: await curatedGames() };
 }
 
 // 16:9 card art for a batch of universes, keyed by universe id.
@@ -625,17 +638,24 @@ edit(
       .map((row) => ({ title: row.title, games: buildGames(row.items) }))
       .filter((row) => row.games.length),
   };`,
-  `  return {
+  `  // The same game must not appear twice on one screen. "Good games" goes first, so the
+  // feed's own rows give up anything it already shows.
+  const curated = await curatedRow();
+  const curatedIds = new Set(curated.games.map((game) => game.universeId));
+  return {
     continueList: buildGames(continueItems),
     rows: [
-      { title: CURATED_ROW_TITLE, games: await curatedGames() },
+      curated,
       ...rows
         .filter((row) => !/^favorites$/i.test(row.title))
-        .map((row) => ({ title: row.title, games: buildGames(row.items) }))
+        .map((row) => ({
+          title: row.title,
+          games: buildGames(row.items).filter((game) => !curatedIds.has(game.universeId)),
+        }))
         .filter((row) => row.games.length),
     ].filter((row) => row.games.length),
   };`,
-  "{ title: CURATED_ROW_TITLE, games: await curatedGames() },\n      ...rows",
+  "games: buildGames(row.items).filter((game) => !curatedIds.has(game.universeId))",
 );
 
 edit(
@@ -653,22 +673,26 @@ edit(
       })),
     }))
     .filter((row) => row.games.length);`,
-  `  return [
-    { title: CURATED_ROW_TITLE, games: await curatedGames() },
+  `  const curated = await curatedRow();
+  const curatedIds = new Set(curated.games.map((game) => game.universeId));
+  return [
+    curated,
     ...sorts
       .map((row) => ({
         title: row.title,
-        games: row.games.map((game) => ({
-          placeId: String(game.rootPlaceId),
-          universeId: String(game.universeId),
-          name: game.name || \`Experience \${game.rootPlaceId}\`,
-          creator: game.creatorName || null,
-          players: game.playerCount,
-          thumb: thumbs.get(String(game.universeId)) ?? null,
-        })),
+        games: row.games
+          .filter((game) => !curatedIds.has(String(game.universeId)))
+          .map((game) => ({
+            placeId: String(game.rootPlaceId),
+            universeId: String(game.universeId),
+            name: game.name || \`Experience \${game.rootPlaceId}\`,
+            creator: game.creatorName || null,
+            players: game.playerCount,
+            thumb: thumbs.get(String(game.universeId)) ?? null,
+          })),
       }))
       .filter((row) => row.games.length),
   ].filter((row) => row.games.length);`,
-  "{ title: CURATED_ROW_TITLE, games: await curatedGames() },\n    ...sorts",
+  "!curatedIds.has(String(game.universeId))",
 );
 console.log(`[patch] applied ${applied} edit(s)`);
