@@ -31,7 +31,7 @@
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fbbc04'/%3E%3Cpath d='M12 7h8l8 14h-8z' fill='%23fff' opacity='.92'/%3E%3Cpath d='M12 7 4 21l4 7 8-14z' fill='%23fff' opacity='.72'/%3E%3Cpath d='M8 28h16l4-7H12z' fill='%23fff' opacity='.55'/%3E%3C/svg%3E";
 
   const PRESETS = {
-    none: { label: "Roblox", note: "The page's own title", title: "", icon: "" },
+    none: { label: "Off", note: "", title: "", icon: "" },
     classes: { label: "Classes", note: "Classes", title: "Classes", icon: CLASS_ICON },
     docs: { label: "Google Docs", note: "Untitled document - Google Docs", title: "Untitled document - Google Docs", icon: DOC_ICON },
     drive: { label: "Google Drive", note: "My Drive - Google Drive", title: "My Drive - Google Drive", icon: DRIVE_ICON },
@@ -119,6 +119,7 @@
     dialog#cloak-ui .ck-done:hover { filter: brightness(0.94); }
     dialog#cloak-ui kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
       background: #f8f9fa; font: 11px ui-monospace, monospace; color: #3c4043; }
+    .cloak-entry-key { margin-left: auto; color: #68707d; font-size: 11px; font-weight: 600; }
     @media (max-width: 680px) {
       dialog#cloak-ui .ck-tiles, dialog#cloak-ui .ck-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -304,7 +305,16 @@
             <div class="ck-tiles" role="radiogroup" aria-label="Disguise">
               ${Object.entries(PRESETS)
                 .map(([id, preset]) =>
-                  radioTile({ group: "ck-preset", id, name: preset.label, note: preset.note, swatch: presetSwatch(id), checked: id === "none" }),
+                  radioTile({
+                    group: "ck-preset",
+                    id,
+                    name: preset.label,
+                    // "Off" restores whatever the page's own title is, so say it rather than
+                    // describing it: the fork's title is not a Roblox one.
+                    note: id === "none" ? appTitle || preset.note : preset.note,
+                    swatch: presetSwatch(id),
+                    checked: id === "none",
+                  }),
                 )
                 .join("")}
               ${radioTile({
@@ -348,6 +358,7 @@
     const state = ui.querySelector("#ck-state");
     const on = Boolean(disguise());
     state.textContent = on ? "Disguised" : "Off";
+    state.setAttribute("aria-label", on ? "Tab cloak on" : "Tab cloak off");
     state.classList.toggle("on", on);
     const chosen = settings.customTitle.trim() ? "custom" : PRESETS[settings.preset] && settings.preset !== "none" ? settings.preset : "none";
     for (const radio of ui.querySelectorAll('input[name="ck-preset"]')) radio.checked = radio.value === chosen;
@@ -383,6 +394,8 @@
       if (ui !== self) return;
       ui = null;
       closeUi = null;
+      // The Escape that closed this must not count as the first tap of a double-Esc panic.
+      lastEscape = 0;
       if (self.open) self.close();
       self.remove();
       // The entry that opened this is inside a menu that is now hidden, so focus comes back
@@ -446,7 +459,7 @@
     const entry = document.createElement("button");
     entry.type = "button";
     entry.className = "account-menu-action cloak-entry";
-    entry.innerHTML = '<i class="fa-solid fa-mask" aria-hidden="true"></i>Tab cloak';
+    entry.innerHTML = '<i class="fa-solid fa-mask" aria-hidden="true"></i>Tab cloak<span class="cloak-entry-key">Ctrl+Alt+C</span>';
     entry.addEventListener("click", () => {
       menu.hidden = true;
       const account = document.querySelector(".account-button");

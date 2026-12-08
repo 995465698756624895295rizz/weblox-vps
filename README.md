@@ -196,10 +196,10 @@ was not repeated over a tunnel address.
 ## Cloak
 On a shared or monitored machine the tab can read as schoolwork. The account menu has a **Tab cloak**
 row, and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens the same screen from anywhere, including over a
-running game. The screen previews the browser tab — its icon and title — while you choose: Roblox's own
-title, Classes, Google Docs, Google Drive, a study guide, or a title you type. The choice is applied
-as it is made, stored per browser profile and kept while it is on. Choosing Roblox puts the page's own
-title and icon back, whichever preset was on before.
+running game. The screen previews the browser tab — its icon and title — while you choose: off (the
+page's own title), Classes, Google Docs, Google Drive, a study guide, or a title you type. The choice
+is applied as it is made, stored per browser profile and kept while it is on. Choosing Off puts the
+page's own title and icon back, whichever preset was on before.
 
 The panic key (default <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, switchable to <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>,
 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) opens a biology study guide over the page and

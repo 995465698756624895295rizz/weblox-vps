@@ -638,16 +638,6 @@ if (!css.includes(LOOK_MARKER)) {
   applied++;
 }
 
-// The page's own title is what the cloak's "off" restores, so it has to be the launcher's
-// name rather than the fork's generic one; "My Tab" made turning the cloak off land on
-// another disguise.
-edit(
-  "webblox/index.html",
-  "<title>My Tab</title>",
-  "<title>Roblox</title>",
-  "<title>Roblox</title>",
-);
-
 // The tab cloak and its panic key ship as their own file the page loads first, so it can
 // hold the tab title from the start and nothing in the fork has to know it exists beyond
 // the one script tag.
