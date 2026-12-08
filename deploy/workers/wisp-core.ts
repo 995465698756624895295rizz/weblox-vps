@@ -123,8 +123,6 @@ export class WispSession {
         // A CLOSE can land while the socket is still opening; do not leak it.
         if (this.streams.get(id) !== stream) return this.closeSocket(socket);
         stream.socket = socket;
-        // The client waits for this before sending its first bytes.
-        this.send(CONTINUE, id, u32(BUFFER));
         for (const chunk of stream.pending) this.write(id, stream, chunk);
         stream.pending = [];
       },

@@ -113,11 +113,9 @@ nothing here has been followed by a join.
 Two more limits. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
 scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
 stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame: a
-browser that cannot grant it ends at "Unable to start Roblox". The page deliberately does not
-reserve that memory itself to test for it. One embedded Chromium made that cost visible: a probe's
-reservation outlived the probe, so the probe failed first and the engine's own allocation failed
-behind it, while the untouched page allocated the same 2 GiB without complaint. A test that can
-cause the failure it reports is worse than no test, so the engine simply tries first. Joining an
+browser that cannot grant it ends at "Unable to start Roblox". The page does not reserve that
+memory itself to test for it: a reservation outlives the object, so a test can be what makes the
+engine's own allocation fail. Nothing stands between a visit and the engine's attempt. Joining an
 experience has not been confirmed end to end here; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
