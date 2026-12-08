@@ -194,15 +194,17 @@ was not repeated over a tunnel address.
 ---
 
 ## Cloak
-On a shared or monitored machine the tab can read as schoolwork. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>
-to open the small panel and pick what the tab looks like — Classes, Google Docs, Google Drive, a study
-guide — or type a custom title. The choice is stored per browser profile and set while it is on.
-Nothing in the launcher renames the tab, so there is no race to lose. Switching back to Roblox puts
-the page's own title back, whichever preset was on before.
+On a shared or monitored machine the tab can read as schoolwork. The account menu has a **Tab cloak**
+row, and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens the same screen from anywhere, including over a
+running game. The screen previews the browser tab — its icon and title — while you choose: Roblox's own
+title, Classes, Google Docs, Google Drive, a study guide, or a title you type. The choice is applied
+as it is made, stored per browser profile and kept while it is on. Choosing Roblox puts the page's own
+title and icon back, whichever preset was on before.
 
 The panic key (default <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, switchable to <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>,
 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) opens a biology study guide over the page and
-takes it away again on the same key. It is a modal dialog, not a painted panel: the game sheet is modal
+takes it away again on the same key; the screen's **Show the panic screen** button runs it too, so the
+key can be tried before it is needed. It is a modal dialog, not a painted panel: the game sheet is modal
 too, so an ordinary overlay would sit underneath it and leave the game visible at the moment the key
 mattered. <kbd>Esc</kbd> does not dismiss it — that would reveal the page — and three quick clicks on the
 guide's title close it if the key is forgotten. The launcher keeps running behind it: the guide is a

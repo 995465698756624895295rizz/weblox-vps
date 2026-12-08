@@ -1,14 +1,15 @@
-// Tab cloak and panic key.
+// Tab cloak and panic key, with the settings screen the launcher's account menu opens.
 //
 // Why this is a separate file instead of part of host.js: the launcher is upstream's
 // code, edited only through exact-string anchors, so a self-contained script that the
 // build copies and index.html loads first cannot be broken by a fork update. It also
 // runs on both the launcher page and the engine page, because both are index.html.
 //
-// Ctrl+Alt+C opens the settings. The disguise rewrites the tab title and icon and keeps
-// them applied while it is on.
+// Ctrl+Alt+C opens the screen from anywhere; the account menu has a row for it on the
+// launcher, because a hotkey nobody was told about is not a user interface. The screen
+// previews the tab, applies a choice as it is made, and keeps it while it is on.
 //
-// Both the panel and the panic page are real modal <dialog>s. The game sheet is itself
+// Both the screen and the panic page are real modal <dialog>s. The game sheet is itself
 // `:modal`, so anything at a z-index — an overlay or a floating panel — sits underneath
 // it in the top layer and disappears exactly when it matters. A modal dialog stacks
 // above it, makes the rest of the page inert, and keeps Tab and screen readers inside.
@@ -20,6 +21,8 @@
   const STORE = "blox.cloak";
   const SETTINGS_COMBO = { key: "c", ctrl: true, alt: true, shift: false };
 
+  const ROBLOX_ICON =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg transform='rotate(-9 16 16)'%3E%3Crect x='3' y='3' width='26' height='26' rx='6' fill='%23e2231a'/%3E%3Crect x='11' y='11' width='10' height='10' rx='2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E";
   const DOC_ICON =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234285f4'/%3E%3Crect x='9' y='6' width='14' height='20' rx='2' fill='%23fff'/%3E%3Cg fill='%234285f4'%3E%3Crect x='12' y='11' width='8' height='1.6' rx='.8'/%3E%3Crect x='12' y='15' width='8' height='1.6' rx='.8'/%3E%3Crect x='12' y='19' width='5' height='1.6' rx='.8'/%3E%3C/g%3E%3C/svg%3E";
   const CLASS_ICON =
@@ -28,11 +31,11 @@
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fbbc04'/%3E%3Cpath d='M12 7h8l8 14h-8z' fill='%23fff' opacity='.92'/%3E%3Cpath d='M12 7 4 21l4 7 8-14z' fill='%23fff' opacity='.72'/%3E%3Cpath d='M8 28h16l4-7H12z' fill='%23fff' opacity='.55'/%3E%3C/svg%3E";
 
   const PRESETS = {
-    none: { label: "Roblox (off)", title: "", icon: "" },
-    classes: { label: "Classes", title: "Classes", icon: CLASS_ICON },
-    docs: { label: "Google Docs", title: "Untitled document - Google Docs", icon: DOC_ICON },
-    drive: { label: "Google Drive", title: "My Drive - Google Drive", icon: DRIVE_ICON },
-    study: { label: "Study Guide", title: "Study Guide - Chapter 4", icon: DOC_ICON },
+    none: { label: "Roblox", note: "The page's own title", title: "", icon: "" },
+    classes: { label: "Classes", note: "Classes", title: "Classes", icon: CLASS_ICON },
+    docs: { label: "Google Docs", note: "Untitled document - Google Docs", title: "Untitled document - Google Docs", icon: DOC_ICON },
+    drive: { label: "Google Drive", note: "My Drive - Google Drive", title: "My Drive - Google Drive", icon: DRIVE_ICON },
+    study: { label: "Study guide", note: "Study Guide - Chapter 4", title: "Study Guide - Chapter 4", icon: DOC_ICON },
   };
 
   const PANIC_KEYS = {
@@ -47,6 +50,81 @@
   // Every selector is scoped to its own dialog: these rules are global once injected, and
   // an unscoped `#cloak-panic` once turned an unrelated form control into a full-screen box.
   const STYLE = `
+    dialog#cloak-ui { width: min(720px, calc(100vw - 24px)); max-width: none; max-height: min(92vh, 780px);
+      margin: auto; padding: 0; border: 0; border-radius: 18px; overflow: hidden; color: #14151a; background: #fff;
+      box-shadow: 0 24px 64px rgba(8, 12, 20, 0.3); font: 14px/1.5 "Builder Sans", "Segoe UI", Roboto, Arial, sans-serif; }
+    dialog#cloak-ui::backdrop { background: rgba(10, 12, 16, 0.44); }
+    dialog#cloak-ui[open] { animation: cloak-in 0.16s ease-out both; }
+    @keyframes cloak-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
+    @media (prefers-reduced-motion: reduce) { dialog#cloak-ui[open] { animation: none; } }
+    dialog#cloak-ui .ck-shell { display: flex; flex-direction: column; max-height: inherit; }
+    dialog#cloak-ui .ck-head { display: flex; gap: 13px; align-items: flex-start; padding: 18px 20px 14px; }
+    dialog#cloak-ui .ck-badge { display: grid; place-items: center; width: 42px; height: 42px; flex: none;
+      border-radius: 13px; background: var(--ck-soft); color: var(--ck-accent); font-size: 17px; }
+    dialog#cloak-ui .ck-head-text { min-width: 0; }
+    dialog#cloak-ui h1 { margin: 0 0 2px; font-size: 19px; font-weight: 750; letter-spacing: -0.2px; }
+    dialog#cloak-ui .ck-head-text p { margin: 0; color: #68707d; font-size: 12.5px; }
+    dialog#cloak-ui .ck-head-text kbd { padding: 1px 4px; }
+    dialog#cloak-ui .ck-x { display: grid; place-items: center; width: 32px; height: 32px; flex: none; margin-left: auto;
+      border: 0; border-radius: 50%; background: #f2f3f5; color: #3d4148; font: inherit; font-size: 13px; cursor: pointer; }
+    dialog#cloak-ui .ck-x:hover { background: #e6e7ea; }
+    dialog#cloak-ui .ck-body { display: grid; gap: 20px; padding: 2px 20px 6px; overflow: auto; }
+    dialog#cloak-ui h2 { margin: 0 0 9px; font-size: 12px; font-weight: 750; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #68707d; }
+    dialog#cloak-ui .ck-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    dialog#cloak-ui .ck-state { padding: 2px 9px; border-radius: 999px; background: #f2f3f5; color: #5b6270;
+      font-size: 11px; font-weight: 700; }
+    dialog#cloak-ui .ck-state.on { background: var(--ck-soft); color: var(--ck-accent); }
+    dialog#cloak-ui .ck-strip { padding: 11px 11px 0; border-radius: 12px 12px 0 0; background: #f1f3f4;
+      box-shadow: inset 0 -1px 0 #e3e5e9; }
+    dialog#cloak-ui .ck-tab { display: flex; align-items: center; gap: 8px; max-width: 330px; padding: 7px 10px;
+      border-radius: 9px 9px 0 0; background: #dee1e6; color: #3c4043; font-size: 12px; }
+    dialog#cloak-ui .ck-tab img { width: 14px; height: 14px; flex: none; border-radius: 2px; }
+    dialog#cloak-ui .ck-tab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    dialog#cloak-ui .ck-tab .fa-xmark { margin-left: auto; font-size: 10px; color: #5f6368; }
+    dialog#cloak-ui .ck-caption { margin: 7px 1px 12px; color: #68707d; font-size: 11.5px; }
+    dialog#cloak-ui .ck-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    dialog#cloak-ui .ck-tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid #e3e5e9; border-radius: 12px;
+      background: #fff; cursor: pointer; transition: background-color 0.14s ease, border-color 0.14s ease; }
+    dialog#cloak-ui .ck-tile:hover { background: #f7f8fa; }
+    dialog#cloak-ui .ck-tile > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    dialog#cloak-ui .ck-tile:has(input:checked) { border-color: var(--ck-accent); background: var(--ck-soft);
+      box-shadow: inset 0 0 0 1px var(--ck-accent); }
+    dialog#cloak-ui .ck-tile:has(input:focus-visible) { outline: 2px solid var(--ck-accent); outline-offset: 2px; }
+    dialog#cloak-ui .ck-swatch { display: grid; place-items: center; width: 30px; height: 30px; flex: none;
+      border-radius: 9px; background: #f1f3f4; color: #5b6270; font-size: 12px; }
+    dialog#cloak-ui .ck-swatch img { width: 17px; height: 17px; border-radius: 2px; }
+    dialog#cloak-ui .ck-tile:has(input:checked) .ck-swatch { background: #fff; }
+    dialog#cloak-ui .ck-text { min-width: 0; display: grid; }
+    dialog#cloak-ui .ck-text b { font-size: 13px; font-weight: 650; }
+    dialog#cloak-ui .ck-text small { color: #68707d; font-size: 11px; overflow: hidden; white-space: nowrap;
+      text-overflow: ellipsis; }
+    dialog#cloak-ui .ck-check { color: var(--ck-accent); font-size: 12px; opacity: 0; }
+    dialog#cloak-ui .ck-tile:has(input:checked) .ck-check { opacity: 1; }
+    dialog#cloak-ui .ck-tile-custom { grid-column: 1 / -1; align-items: start; }
+    dialog#cloak-ui .ck-tile-custom input[type="text"] { margin-top: 5px; width: 100%; padding: 6px 9px;
+      border: 1px solid #dadce0; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-size: 13px; }
+    dialog#cloak-ui .ck-tile-custom input[type="text"]:focus { outline: 2px solid var(--ck-accent); outline-offset: 1px; }
+    dialog#cloak-ui .ck-keys .ck-tile { padding: 8px 11px; }
+    dialog#cloak-ui .ck-keys .ck-text b { font-weight: 600; font-size: 12.5px; }
+    dialog#cloak-ui .ck-after { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    dialog#cloak-ui .ck-try { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid #e1e3e8;
+      border-radius: 999px; background: #fff; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    dialog#cloak-ui .ck-try:hover { background: #f2f3f5; }
+    dialog#cloak-ui .ck-try-note { color: #68707d; font-size: 11.5px; }
+    dialog#cloak-ui .ck-foot { display: flex; align-items: center; gap: 14px; padding: 13px 20px 15px;
+      border-top: 1px solid #eef0f3; background: #fbfbfc; }
+    dialog#cloak-ui .ck-foot p { margin: 0; color: #68707d; font-size: 11.5px; line-height: 1.45; }
+    dialog#cloak-ui .ck-done { margin-left: auto; flex: none; padding: 9px 20px; border: 0; border-radius: 10px;
+      background: var(--ck-accent); color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    dialog#cloak-ui .ck-done:hover { filter: brightness(0.94); }
+    dialog#cloak-ui kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
+      background: #f8f9fa; font: 11px ui-monospace, monospace; color: #3c4043; }
+    @media (max-width: 560px) {
+      dialog#cloak-ui .ck-tiles { grid-template-columns: 1fr; }
+      dialog#cloak-ui .ck-foot { flex-wrap: wrap; }
+    }
     dialog#cloak-panic { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
       margin: 0; padding: 0; border: 0; overflow: auto; background: #f8f9fa; color: #202124;
       font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
@@ -57,22 +135,7 @@
     dialog#cloak-panic .sub { margin: 0 0 28px; color: #5f6368; font-size: 13px; }
     dialog#cloak-panic h2 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
     dialog#cloak-panic p { margin: 0 0 12px; }
-    dialog#cloak-panic li { margin: 0 0 6px 20px; }
-    dialog#cloak-panel { position: fixed; inset: auto 16px 16px auto; margin: 0; padding: 16px; border: 1px solid #dadce0;
-      max-width: none; max-height: none; width: min(320px, calc(100vw - 32px)); border-radius: 12px; background: #fff;
-      color: #202124; box-shadow: 0 12px 32px rgba(0,0,0,.22); font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
-    dialog#cloak-panel::backdrop { background: rgba(0,0,0,.12); }
-    dialog#cloak-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-    dialog#cloak-panel p.note { margin: 0 0 14px; color: #5f6368; font-size: 11px; }
-    dialog#cloak-panel label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600; font-size: 12px; }
-    dialog#cloak-panel select, dialog#cloak-panel input { width: 100%; padding: 7px 9px; border: 1px solid #dadce0;
-      border-radius: 8px; background: #fff; color: inherit; font: inherit; }
-    dialog#cloak-panel .row { display: flex; gap: 8px; margin-top: 4px; }
-    dialog#cloak-panel button { flex: 1; padding: 8px 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff;
-      font: inherit; font-weight: 600; cursor: pointer; }
-    dialog#cloak-panel button.secondary { background: #e8eaed; color: #202124; }
-    dialog#cloak-panel kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
-      background: #f8f9fa; font: 11px ui-monospace, monospace; }`;
+    dialog#cloak-panic li { margin: 0 0 6px 20px; }`;
 
   const GUIDE = `
       <div class="sheet">
@@ -123,7 +186,8 @@
   // preset switch look like the page renaming itself, and off restored the old disguise.
   const appTitle = document.title;
   let panicPage = null;
-  let panel = null;
+  let ui = null;
+  let closeUi = null;
   let lastEscape = 0;
 
   function ensureStyle() {
@@ -136,10 +200,23 @@
 
   // ---- tab disguise ---------------------------------------------------------
 
+  function presetOf(id) {
+    return PRESETS[id] ?? PRESETS.none;
+  }
+
   function disguise() {
-    if (settings.customTitle) return { title: settings.customTitle, icon: PRESETS[settings.preset]?.icon || DOC_ICON };
-    const preset = PRESETS[settings.preset] ?? PRESETS.none;
+    if (settings.customTitle) return { title: settings.customTitle, icon: presetOf(settings.preset).icon || DOC_ICON };
+    const preset = presetOf(settings.preset);
     return preset.title ? { title: preset.title, icon: preset.icon } : null;
+  }
+
+  // What the tab would read as, including the page's own title for "off", so the preview
+  // can show all five choices without applying one.
+  function reading() {
+    if (settings.customTitle) return { title: settings.customTitle, icon: presetOf(settings.preset).icon || DOC_ICON };
+    const preset = presetOf(settings.preset);
+    if (preset.title) return { title: preset.title, icon: preset.icon };
+    return { title: appTitle || "Roblox", icon: originalIcon || ROBLOX_ICON };
   }
 
   function applyIcon(href) {
@@ -162,6 +239,205 @@
   function restore() {
     if (appTitle && document.title !== appTitle) document.title = appTitle;
     if (icon && originalIcon) icon.setAttribute("href", originalIcon);
+  }
+
+  // One call after any change: the tab follows the screen, and the choice is kept.
+  function commit() {
+    write(settings);
+    if (disguise()) apply();
+    else restore();
+    paint();
+  }
+
+  // ---- the settings screen --------------------------------------------------
+
+  function tile(id, name, note, swatch, checked) {
+    return `
+      <label class="ck-tile">
+        <input type="radio" name="ck-preset" value="${id}"${checked ? " checked" : ""}>
+        <span class="ck-swatch">${swatch}</span>
+        <span class="ck-text"><b>${name}</b><small>${note}</small></span>
+        <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
+      </label>`;
+  }
+
+  function buildUi() {
+    const dialog = document.createElement("dialog");
+    dialog.id = "cloak-ui";
+    dialog.setAttribute("aria-labelledby", "ck-title");
+    const presetSwatch = (id) => (PRESETS[id]?.icon ? `<img src="${PRESETS[id].icon}" alt="">` : `<img src="${ROBLOX_ICON}" alt="">`);
+    dialog.innerHTML = `
+      <div class="ck-shell">
+        <header class="ck-head">
+          <span class="ck-badge" aria-hidden="true"><i class="fa-solid fa-mask"></i></span>
+          <div class="ck-head-text">
+            <h1 id="ck-title">Tab cloak</h1>
+            <p>Choose what this tab reads as. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens this anywhere.</p>
+          </div>
+          <button type="button" class="ck-x" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="ck-body">
+          <section>
+            <div class="ck-section-head">
+              <h2>Disguise</h2>
+              <span class="ck-state" id="ck-state" role="status"></span>
+            </div>
+            <div class="ck-strip" aria-hidden="true">
+              <div class="ck-tab"><img id="ck-tab-icon" alt=""><span id="ck-tab-title"></span><i class="fa-solid fa-xmark"></i></div>
+            </div>
+            <p class="ck-caption">The browser tab, as it will read.</p>
+            <div class="ck-tiles" role="radiogroup" aria-label="Disguise">
+              ${tile("none", PRESETS.none.label, PRESETS.none.note, presetSwatch("none"), true)}
+              ${tile("classes", PRESETS.classes.label, PRESETS.classes.note, presetSwatch("classes"), false)}
+              ${tile("docs", PRESETS.docs.label, PRESETS.docs.note, presetSwatch("docs"), false)}
+              ${tile("drive", PRESETS.drive.label, PRESETS.drive.note, presetSwatch("drive"), false)}
+              ${tile("study", PRESETS.study.label, PRESETS.study.note, presetSwatch("study"), false)}
+              <label class="ck-tile ck-tile-custom">
+                <input type="radio" name="ck-preset" value="custom">
+                <span class="ck-swatch"><i class="fa-solid fa-pen" aria-hidden="true"></i></span>
+                <span class="ck-text"><b>Custom title</b>
+                  <input id="ck-custom" type="text" maxlength="64" placeholder="Type the title to show" autocomplete="off" spellcheck="false" aria-label="Custom tab title">
+                </span>
+                <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
+              </label>
+            </div>
+          </section>
+          <section>
+            <h2>Panic key</h2>
+            <div class="ck-tiles ck-keys" role="radiogroup" aria-label="Panic key">
+              ${Object.entries(PANIC_KEYS)
+                .map(
+                  ([id, key]) => `
+                <label class="ck-tile">
+                  <input type="radio" name="ck-panic" value="${id}">
+                  <span class="ck-swatch"><i class="fa-solid fa-keyboard" aria-hidden="true"></i></span>
+                  <span class="ck-text"><b>${key.label}</b></span>
+                  <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
+                </label>`,
+                )
+                .join("")}
+            </div>
+            <div class="ck-after">
+              <button type="button" class="ck-try"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i>Show the panic screen</button>
+              <span class="ck-try-note">The same key brings the page back.</span>
+            </div>
+          </section>
+        </div>
+        <footer class="ck-foot">
+          <p>Changes the tab's title and icon. The page and the address bar stay as they are.</p>
+          <button type="button" class="ck-done">Done</button>
+        </footer>
+      </div>`;
+    return dialog;
+  }
+
+  function paint() {
+    if (!ui) return;
+    const wanted = reading();
+    const tabTitle = ui.querySelector("#ck-tab-title");
+    const tabIcon = ui.querySelector("#ck-tab-icon");
+    if (tabTitle.textContent !== wanted.title) tabTitle.textContent = wanted.title;
+    tabIcon.src = wanted.icon || ROBLOX_ICON;
+    const state = ui.querySelector("#ck-state");
+    const on = Boolean(disguise());
+    state.textContent = on ? "On" : "Off";
+    state.classList.toggle("on", on);
+    const chosen = settings.customTitle ? "custom" : PRESETS[settings.preset] && settings.preset !== "none" ? settings.preset : "none";
+    for (const radio of ui.querySelectorAll('input[name="ck-preset"]')) radio.checked = radio.value === chosen;
+    const custom = ui.querySelector("#ck-custom");
+    if (custom.value !== settings.customTitle) custom.value = settings.customTitle;
+    const panic = ui.querySelector(`input[name="ck-panic"][value="${settings.panic}"]`);
+    if (panic && !panic.checked) panic.checked = true;
+    if (!panic) {
+      const first = ui.querySelector('input[name="ck-panic"]');
+      if (first) first.checked = true;
+    }
+  }
+
+  function openUi() {
+    if (ui) return;
+    ensureStyle();
+    const home = document.querySelector(".home");
+    const styles = home ? getComputedStyle(home) : null;
+    const accent = styles?.getPropertyValue("--accent").trim() || "#00a2ff";
+    const soft = styles?.getPropertyValue("--accent-soft").trim() || "#e6f5ff";
+    ui = buildUi();
+    ui.style.setProperty("--ck-accent", accent);
+    ui.style.setProperty("--ck-soft", soft);
+    document.body.append(ui);
+    ui.showModal();
+    paint();
+
+    const self = ui;
+    const close = () => {
+      if (ui !== self) return;
+      ui = null;
+      closeUi = null;
+      if (self.open) self.close();
+      self.remove();
+    };
+    closeUi = close;
+    self.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    self.addEventListener("click", (event) => {
+      if (ui !== self) return;
+      // A click on the backdrop lands on the dialog itself, outside its box.
+      const box = self.getBoundingClientRect();
+      const outside =
+        event.target === self &&
+        (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+      if (outside) close();
+    });
+    self.querySelector(".ck-x").addEventListener("click", close);
+    self.querySelector(".ck-done").addEventListener("click", close);
+    self.querySelector(".ck-try").addEventListener("click", () => showPanic());
+    for (const radio of self.querySelectorAll('input[name="ck-preset"]')) {
+      radio.addEventListener("change", () => {
+        if (radio.value === "custom") {
+          self.querySelector("#ck-custom").focus();
+          return;
+        }
+        settings = { ...settings, preset: radio.value, customTitle: "" };
+        commit();
+      });
+    }
+    self.querySelector("#ck-custom").addEventListener("input", (event) => {
+      settings = { ...settings, customTitle: event.target.value.trim() };
+      commit();
+    });
+    for (const radio of self.querySelectorAll('input[name="ck-panic"]')) {
+      radio.addEventListener("change", () => {
+        settings = { ...settings, panic: radio.value };
+        commit();
+      });
+    }
+    // The checked tile is the obvious place to start; focusing a tile also shows the
+    // accent ring, which tells a keyboard user the group takes arrow keys.
+    const checked = self.querySelector('input[name="ck-preset"]:checked');
+    if (checked) checked.focus({ preventScroll: true });
+  }
+
+  // ---- the launcher's account menu ------------------------------------------
+
+  // The hotkey alone is not a user interface, so the account menu gets a row that opens
+  // the same screen. host.js builds that menu after the feed arrives, hence the observer.
+  function mountEntry() {
+    const menu = document.querySelector(".account-menu");
+    if (!menu || menu.querySelector(".cloak-entry")) return;
+    const entry = document.createElement("button");
+    entry.type = "button";
+    entry.className = "account-menu-action cloak-entry";
+    entry.innerHTML = '<i class="fa-solid fa-mask" aria-hidden="true"></i>Tab cloak';
+    entry.addEventListener("click", () => {
+      menu.hidden = true;
+      const account = document.querySelector(".account-button");
+      if (account) account.setAttribute("aria-expanded", "false");
+      openUi();
+    });
+    const theme = menu.querySelector(".theme-picker");
+    menu.insertBefore(entry, theme || null);
   }
 
   // ---- dialogs --------------------------------------------------------------
@@ -205,77 +481,6 @@
     if (panicPage?.open) panicPage.close();
   }
 
-  function closePanel() {
-    if (!panel) return;
-    const node = panel;
-    panel = null;
-    closeDialog(node);
-  }
-
-  function openPanel() {
-    if (panel) return closePanel();
-    ensureStyle();
-    panel = document.createElement("dialog");
-    panel.id = "cloak-panel";
-    panel.setAttribute("aria-label", "Tab cloak settings");
-    panel.innerHTML = `
-      <h2>Tab cloak</h2>
-      <p class="note">Disguises this tab. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens and closes this panel.</p>
-      <label>Tab looks like
-        <select id="cloak-preset">
-          ${Object.entries(PRESETS).map(([id, preset]) => `<option value="${id}">${preset.label}</option>`).join("")}
-        </select>
-      </label>
-      <label>Custom title (overrides the preset)
-        <input id="cloak-title" placeholder="Leave empty to use the preset" />
-      </label>
-      <label>Panic key
-        <select id="cloak-panic-key">
-          ${Object.entries(PANIC_KEYS).map(([id, key]) => `<option value="${id}">${key.label}</option>`).join("")}
-        </select>
-      </label>
-      <div class="row">
-        <button id="cloak-save" type="button">Save</button>
-        <button id="cloak-close" class="secondary" type="button">Close</button>
-      </div>`;
-    document.body.append(panel);
-    panel.showModal();
-
-    const preset = panel.querySelector("#cloak-preset");
-    const title = panel.querySelector("#cloak-title");
-    const panic = panel.querySelector("#cloak-panic-key");
-    preset.value = settings.preset in PRESETS ? settings.preset : "none";
-    title.value = settings.customTitle || "";
-    panic.value = settings.panic in PANIC_KEYS ? settings.panic : DEFAULTS.panic;
-
-    // Save and Close close the panel from inside the dialog's own click dispatch, and the
-    // event keeps bubbling through the removed node, so this handler must not chase the
-    // module-level `panel` — it is null by the time the bubble arrives.
-    const self = panel;
-    self.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      closePanel();
-    });
-    // A click on the backdrop lands on the dialog itself, outside its box.
-    self.addEventListener("click", (event) => {
-      if (panel !== self) return;
-      const box = self.getBoundingClientRect();
-      const outside =
-        event.target === self &&
-        (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
-      if (outside) closePanel();
-    });
-    panel.querySelector("#cloak-save").addEventListener("click", () => {
-      const wasOn = Boolean(disguise());
-      settings = { ...settings, preset: preset.value, customTitle: title.value.trim(), panic: panic.value };
-      write(settings);
-      apply();
-      if (wasOn && !disguise()) restore();
-      closePanel();
-    });
-    panel.querySelector("#cloak-close").addEventListener("click", closePanel);
-  }
-
   // ---- keys -----------------------------------------------------------------
 
   function matches(combo, event) {
@@ -294,7 +499,9 @@
       if (matches(SETTINGS_COMBO, event)) {
         // The combo also has to work while a game sheet is modal, when the page is inert.
         event.preventDefault();
-        return openPanel();
+        if (closeUi) closeUi();
+        else openUi();
+        return;
       }
       const combo = PANIC_KEYS[settings.panic] ?? PANIC_KEYS[DEFAULTS.panic];
       if (combo.esc) {
@@ -327,7 +534,10 @@
     settings = read();
     if (disguise()) apply();
     else restore();
+    paint();
   });
 
   apply();
+  new MutationObserver(mountEntry).observe(document.body, { childList: true });
+  mountEntry();
 })();
