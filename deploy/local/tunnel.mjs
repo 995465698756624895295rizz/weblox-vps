@@ -1,26 +1,29 @@
 // Give the local mirror a public HTTPS URL through a Cloudflare quick tunnel.
 //
-// Why this instead of only the Worker deployment: the Worker relays through
-// Cloudflare's own addresses, and Roblox answers a password sign-in from there
-// with a CAPTCHA (see README). A quick tunnel keeps the relay here, on this
-// machine's ordinary connection, so the page signs in normally while the page and
-// the socket arrive over Cloudflare's edge instead of 127.0.0.1.
+// Why: the Worker deployment relays through Cloudflare's own addresses and Roblox
+// answers a password sign-in from them with a CAPTCHA. A quick tunnel keeps the
+// relay here, on this machine's ordinary connection, so the page signs in normally
+// while it and its socket arrive over Cloudflare's edge instead of 127.0.0.1.
 //
 //   bun deploy/local/run.mjs      # the mirror itself, on 127.0.0.1:8791
 //   bun deploy/local/tunnel.mjs   # then open the https:// address it prints
 //
-// The address is unlisted but public: anyone who has it gets a client page and can
-// sign in through this machine. Ctrl-C closes it. Quick tunnels are not reserved,
-// so every run prints a new address.
+// The address lives only as long as this process and the mirror do, and it is
+// unlisted rather than private: anyone who has it gets a client page and signs in
+// through this machine.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { PORT } from "./port.mjs";
 
-const PORT = Number(process.env.PORT || 8791) || 8791;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.trycloudflare\.com/i;
 const START_TIMEOUT_MS = 45_000;
 const REACH_TIMEOUT_MS = 90_000;
+// Cloudflare answers a second quick tunnel from the same network with this.
+const QUOTA_RE = /429|Tunnelstore request failed/i;
+// The only kind of failure a different transport can fix.
+const DIAL_RE = /quic|failed to dial|edge/i;
 
 const log = (message) => console.log(`\x1b[1;34m[weblox]\x1b[0m ${message}`);
 const fail = (message) => {
@@ -28,17 +31,18 @@ const fail = (message) => {
   process.exit(1);
 };
 
-// A copy beside this repo comes first so the script works without a global
-// install; CLOUDFLARED overrides it, and PATH is the fallback.
+// A copy beside this repo comes first so it works without a global install;
+// CLOUDFLARED overrides it, and PATH is the fallback.
 function findCloudflared() {
   const root = join(import.meta.dir, "..", "..");
-  const candidates = [
+  for (const candidate of [
     process.env.CLOUDFLARED,
     join(root, "bin", "cloudflared.exe"),
     join(root, "bin", "cloudflared"),
     Bun.which("cloudflared"),
-  ].filter(Boolean);
-  for (const candidate of candidates) if (existsSync(candidate)) return candidate;
+  ]) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
   return null;
 }
 
@@ -51,91 +55,104 @@ if (!binary) {
   );
 }
 
-// The tunnel is useless if nothing answers behind it, and cloudflared would still
-// print an address, so check the mirror first and say which command starts it.
+// cloudflared would print an address even with nothing behind it, so check the
+// mirror first and name the command that starts it.
 try {
   const probe = await fetch(`${ORIGIN}/blox/`, { signal: AbortSignal.timeout(4000) });
   if (!probe.ok) throw new Error(`HTTP ${probe.status}`);
 } catch (error) {
   fail(
     `the mirror is not answering on ${ORIGIN} (${error instanceof Error ? error.message : String(error)}).\n`
-      + `Start it first:  bun deploy/local/run.mjs`,
+      + "Start it first:  bun deploy/local/run.mjs",
   );
 }
 
-// Start cloudflared and resolve once it prints the address it assigned.
-// Some networks drop QUIC (UDP 7844); the caller retries once over HTTP/2.
+// Start cloudflared and expose the address it assigns, the exit that ends it, and
+// its recent output for whichever error needs explaining.
 function start(protocol) {
   const args = ["tunnel", "--no-autoupdate", "--url", ORIGIN];
   if (protocol) args.push("--protocol", protocol);
   const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 
   let output = "";
-  let settled = false;
-  const url = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`no address after ${START_TIMEOUT_MS / 1000}s`));
-    }, START_TIMEOUT_MS);
+  const tail = () => output.trim().split(/\r?\n/).slice(-8).join("\n");
+  // Registered here, not by the caller: the edge is polled below for up to 90 s and
+  // an exit that happens in that window must still be observable afterwards.
+  const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code ?? 0)));
 
+  const url = new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`no address after ${START_TIMEOUT_MS / 1000}s`)),
+      START_TIMEOUT_MS,
+    );
     const scan = (chunk) => {
       output = (output + chunk).slice(-8000);
       const hit = output.match(URL_RE);
-      if (!hit || settled) return;
-      settled = true;
+      if (!hit) return;
       clearTimeout(timer);
       resolve(hit[0]);
     };
     child.stdout.on("data", (chunk) => scan(String(chunk)));
     child.stderr.on("data", (chunk) => scan(String(chunk)));
-
     child.once("exit", (code, signal) => {
-      if (settled) return;
-      settled = true;
       clearTimeout(timer);
       reject(new Error(`cloudflared exited (${signal ?? code}) before it had an address`));
     });
   });
 
-  return { child, url, tail: () => output.trim().split(/\r?\n/).slice(-6).join("\n") };
+  return { child, url, exited, tail };
 }
 
-let tunnel;
-try {
-  tunnel = start(null);
-  const first = await tunnel.url;
-  if (new URL(first).origin !== first) throw new Error("unexpected address");
-} catch (error) {
-  tunnel?.child.kill();
-  const reason = error instanceof Error ? error.message : String(error);
-  log(`${reason}; retrying over HTTP/2`);
+// A rate-limit refusal is not something another protocol fixes: cloudflared answers
+// 429 when quick tunnels were requested too often from one address, which leaves no
+// address to retry with.
+async function open() {
+  let attempt = start(null);
   try {
-    tunnel = start("http2");
-    await tunnel.url;
-  } catch (second) {
-    tunnel?.child.kill();
-    console.error(tunnel?.tail() ?? "");
-    fail(second instanceof Error ? second.message : String(second));
+    return { ...attempt, address: await attempt.url };
+  } catch (error) {
+    attempt.child.kill();
+    const tail = attempt.tail();
+    if (QUOTA_RE.test(tail)) {
+      console.error(tail);
+      fail(
+        "Cloudflare rate-limited quick tunnel creation (HTTP 429). It clears in a minute or two;"
+          + " repeatedly restarting this script is what causes it.",
+      );
+    }
+    if (!DIAL_RE.test(tail)) {
+      console.error(tail);
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    log(`${error instanceof Error ? error.message : String(error)}; QUIC is blocked here, retrying over HTTP/2`);
+  }
+
+  attempt = start("http2");
+  try {
+    return { ...attempt, address: await attempt.url };
+  } catch (error) {
+    attempt.child.kill();
+    console.error(attempt.tail());
+    fail(error instanceof Error ? error.message : String(error));
   }
 }
 
-const address = new URL(await tunnel.url).origin;
-const { child } = tunnel;
+const { child, address: assigned, exited, tail } = await open();
+const address = new URL(assigned).origin;
 
-console.log(`\x1b[1;34m[weblox]\x1b[0m public URL (open on any device, any network):`);
+log("public URL (open on any device, any network):");
 console.log(`  ${address}/blox/`);
-console.log(`  ${address}/blox/?placeId=920587237`);
+console.log(`  ${address}/blox/?placeId=<id>   # straight into an experience`);
 console.log(
-  "\x1b[1;33m[weblox]\x1b[0m unlisted but public: anyone with this address uses this machine as"
-    + " the relay. Ctrl-C closes it; the next run prints a new one.",
+  "\x1b[1;33m[weblox]\x1b[0m unlisted but public, and only while this runs: anyone with the address"
+    + " uses this machine as the relay. Ctrl-C closes it; the next run prints a new one.",
 );
 
-// An address exists before the edge serves it, so report reachability rather
-// than letting the first visit fail confusingly.
+// An address exists before the edge serves it, so report reachability instead of
+// letting the first visit fail confusingly.
 const deadline = Date.now() + REACH_TIMEOUT_MS;
 let reachable = false;
-while (Date.now() < deadline) {
+while (Date.now() < deadline && child.exitCode === null) {
   try {
     const hit = await fetch(`${address}/blox/`, { signal: AbortSignal.timeout(8000) });
     if (hit.ok) {
@@ -145,22 +162,23 @@ while (Date.now() < deadline) {
   } catch {}
   await new Promise((resolve) => setTimeout(resolve, 2000));
 }
-log(
-  reachable
-    ? `reachable: ${address}/blox/ answers 200`
-    : `not reachable yet after ${REACH_TIMEOUT_MS / 1000}s — the tunnel is up, but Cloudflare's edge has not answered; try the address again shortly`,
-);
+if (reachable) log(`reachable: ${address}/blox/ answers 200`);
+else if (child.exitCode === null) {
+  log(
+    `not reachable after ${REACH_TIMEOUT_MS / 1000}s — the tunnel is up but Cloudflare's edge has`
+      + " not answered yet; try the address again shortly",
+  );
+}
 
-// The tunnel is the child's lifetime, not this script's: wait on it so its exit
-// code and its errors are the ones reported.
+let stopping = false;
 const stop = () => {
-  try {
-    child.kill();
-  } catch {}
+  stopping = true;
+  child.kill();
 };
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stop);
 
-const code = await new Promise((resolve) => child.once("exit", (value) => resolve(value ?? 0)));
-// A tunnel that dies later is quiet otherwise: cloudflared's own output stops here.
-if (code !== 0) console.error(tunnel.tail());
-process.exit(code);
+const code = await exited;
+// cloudflared's own output stops with it, so a later death is silent otherwise; a
+// Ctrl-C here is the shutdown that was asked for, not a failure to report.
+if (code !== 0 && !stopping) console.error(tail());
+process.exit(stopping ? 0 : code);

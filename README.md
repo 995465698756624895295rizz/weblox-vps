@@ -160,13 +160,18 @@ bun deploy/local/tunnel.mjs   # prints https://<words>.trycloudflare.com/blox/
 ```
 
 `tunnel.mjs` runs the cloudflared in `bin/` (or `$CLOUDFLARED`, then `PATH`), opens a quick tunnel to
-the mirror, waits until Cloudflare's edge answers 200, prints the page and `?placeId=` links, and
-ends only when you stop it; Ctrl-C there closes the tunnel, not the mirror. The binary is
-gitignored — delete `bin/` to reclaim the space.
+the mirror, waits until Cloudflare's edge answers 200, prints the address, and ends only when you
+stop it; Ctrl-C there closes the tunnel, not the mirror. It retries over HTTP/2 only when QUIC cannot
+dial, and names the two failures it can explain: cloudflared missing, and Cloudflare's HTTP 429 when
+quick tunnels are requested too often from one address. The binary is gitignored — delete `bin/` to
+reclaim the space.
 
-A quick tunnel is not reserved: every run prints a new address. It is unlisted rather than private,
-so anyone who has the address gets a client page and can sign in through this machine — the warning
-about open instances applies to it exactly as it does to a VPS.
+A quick tunnel is not reserved: every run prints a new address, and the address works only while
+this machine runs both processes. This is a door to the mirror, not an always-on host like the
+Worker — when this desktop sleeps or the terminal closes, the address stops answering. It is
+unlisted rather than private, so anyone who has it gets a client page and can sign in through this
+machine; the warning about open instances applies exactly as it does to a VPS. Two tunnels can run
+at once, but restarting the script repeatedly gets HTTP 429 from Cloudflare for a minute or two.
 
 Measured over one of these addresses: the launcher rendered Roblox's live Top Trending list through
 the relay, `/wisp/` upgraded with 101, the 104 MB engine streamed in 21 s (~5 MB/s), and a
@@ -290,6 +295,7 @@ deploy/
   lib.sh                      # shared helpers for the three scripts
   local/run.mjs               # serve the built page with a relay on this machine
   local/tunnel.mjs            # put that page behind a public HTTPS address
+  local/port.mjs              # the port both local scripts read
   weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress

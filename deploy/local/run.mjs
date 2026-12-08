@@ -16,9 +16,9 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 
 // The protocol, allowlist and close reasons come from the Worker's own copy.
 import { UNEXPECTED, UNREACHABLE, VOLUNTARY, WispSession } from "../workers/wisp-core.ts";
+import { PORT } from "./port.mjs";
 
 const ROOT = resolve(process.env.BLOX_ROOT ?? join(import.meta.dir, "../../deploy-artifacts/weblox/public/blox"));
-const PORT = Number(process.env.PORT || 8791) || 8791;
 
 // Roblox's web client, streamed from the CDN the Workers build reads too.
 const BINARY_TYPE = "WebClientApp";
