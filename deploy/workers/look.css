@@ -59,17 +59,22 @@ body:has(.home) { overflow-x: hidden; }
    The accent stays whatever the theme picker chose; --accent-soft is mixed toward the dark
    page instead of restating five theme variants. The engine page is already dark and is
    not touched. */
-:root[data-appearance="dark"] { background: #0d0f13; }
-:root[data-appearance="dark"] body:has(.home) { background: #0d0f13; }
+:root[data-appearance="dark"] {
+  --app-page: #0d0f13; --app-surface: #15181e; --app-raised: #1a1e26; --app-raised-hi: #1f242c;
+  --app-hover: #232833; --app-border: #262b34; --app-border-strong: #303743;
+  --app-text: #e9ecf1; --app-strong: #f2f4f8; --app-muted: #9aa3b2; --app-body: #c6cdd9;
+  background: var(--app-page);
+}
+:root[data-appearance="dark"] body:has(.home) { background: var(--app-page); }
 :root[data-appearance="dark"] .home {
-  color-scheme: dark; color: #e9ecf1; background: #0d0f13;
-  --accent-soft: color-mix(in srgb, var(--accent) 20%, #0d0f13);
+  color-scheme: dark; color: var(--app-text); background: var(--app-page);
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, var(--app-page));
 }
 :root[data-appearance="dark"] .top {
-  background: rgba(13, 15, 19, 0.94); border-bottom-color: #232833; box-shadow: none;
+  background: rgba(13, 15, 19, 0.94); border-bottom-color: var(--app-hover); box-shadow: none;
 }
-:root[data-appearance="dark"] .sidebar { background: #0d0f13; border-right-color: #232833; }
-:root[data-appearance="dark"] .nav-button { background: #1a1e26; color: #e9ecf1; }
+:root[data-appearance="dark"] .sidebar { background: var(--app-page); border-right-color: var(--app-hover); }
+:root[data-appearance="dark"] .nav-button { background: var(--app-raised); color: var(--app-text); }
 :root[data-appearance="dark"] .nav-button:not(.active):hover,
 :root[data-appearance="dark"] .sidebar-shortcut:hover,
 :root[data-appearance="dark"] .search-clear:hover,
@@ -78,45 +83,49 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] .see-all-friends:hover,
 :root[data-appearance="dark"] .favorite-toggle:hover,
 :root[data-appearance="dark"] .search-suggestion:hover,
-:root[data-appearance="dark"] .search-suggestion:focus-visible { background: #232833; }
+:root[data-appearance="dark"] .search-suggestion:focus-visible { background: var(--app-hover); }
 :root[data-appearance="dark"] .nav-button.active { background: var(--accent); color: #fff; }
-:root[data-appearance="dark"] .search { background: #1a1e26; }
+:root[data-appearance="dark"] .search { background: var(--app-raised); }
 :root[data-appearance="dark"] .search:focus-within { outline-color: #4d7cff; }
 :root[data-appearance="dark"] .search-icon,
 :root[data-appearance="dark"] .search-clear,
 :root[data-appearance="dark"] .search-suggestion-type,
 :root[data-appearance="dark"] .search-suggestion-message,
 :root[data-appearance="dark"] .feed-status,
-:root[data-appearance="dark"] .game .meta { color: #9aa3b2; }
-:root[data-appearance="dark"] .search-suggestions { background: #15181e; border-color: #262b34; }
+:root[data-appearance="dark"] .game .meta { color: var(--app-muted); }
+:root[data-appearance="dark"] .search-suggestions { background: var(--app-surface); border-color: var(--app-border); }
 :root[data-appearance="dark"] .search-suggestion img,
 :root[data-appearance="dark"] .saved-account img,
 :root[data-appearance="dark"] .friend-avatar,
 :root[data-appearance="dark"] .online-friend-avatar,
 :root[data-appearance="dark"] .dialog-art,
 :root[data-appearance="dark"] .game-badge-list img,
-:root[data-appearance="dark"] .user-dialog-avatar { background: #232833; }
+:root[data-appearance="dark"] .user-dialog-avatar { background: var(--app-hover); }
 :root[data-appearance="dark"] .row h2,
 :root[data-appearance="dark"] .results-head h2,
 :root[data-appearance="dark"] .game .name {
-  color: #f2f4f8;
+  color: var(--app-strong);
 }
-:root[data-appearance="dark"] .game:focus-visible { outline-color: #f2f4f8; }
-:root[data-appearance="dark"] .currency-balance { border-color: #262b34; color: #e9ecf1; }
-:root[data-appearance="dark"] .favorite-toggle { border-color: #303743; }
+:root[data-appearance="dark"] .game:focus-visible { outline-color: var(--app-strong); }
+:root[data-appearance="dark"] .currency-balance { border-color: var(--app-border); color: var(--app-text); }
+:root[data-appearance="dark"] .favorite-toggle { border-color: var(--app-border-strong); }
 :root[data-appearance="dark"] .account-menu {
-  background: #15181e; border-color: #262b34; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: var(--app-surface); border-color: var(--app-border); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 :root[data-appearance="dark"] .account-menu-note,
-:root[data-appearance="dark"] .account-menu-status { color: #9aa3b2; }
-:root[data-appearance="dark"] .account-menu-action { background: #1f242c; }
-:root[data-appearance="dark"] .theme-picker select { background: #1f242c; border-color: #303743; color: #e9ecf1; }
-:root[data-appearance="dark"] .account-header-content { background: #15181e; }
-:root[data-appearance="dark"] .account-avatar { border-color: #15181e; }
-:root[data-appearance="dark"] .account-header-actions button { background: #232833; }
+:root[data-appearance="dark"] .account-menu-status { color: var(--app-muted); }
+:root[data-appearance="dark"] .account-menu-action { background: var(--app-raised-hi); }
+:root[data-appearance="dark"] .theme-picker select { background: var(--app-raised-hi); border-color: var(--app-border-strong); color: var(--app-text); }
+:root[data-appearance="dark"] .account-header-content { background: var(--app-surface); }
+:root[data-appearance="dark"] .account-avatar { border-color: var(--app-surface); background: var(--app-hover); }
+:root[data-appearance="dark"] .user-profile-verified { background: var(--app-raised-hi); color: #8fb6ff; }
+/* The guide is a white sheet pretending to be a study page, so its scrollbar must stay a
+   light one even when the rest of the page is dark. */
+:root[data-appearance="dark"] dialog#cloak-panic { color-scheme: light; }
+:root[data-appearance="dark"] .account-header-actions button { background: var(--app-hover); }
 :root[data-appearance="dark"] .game-dialog,
 :root[data-appearance="dark"] .user-dialog,
-:root[data-appearance="dark"] .group-dialog { background: #15181e; color: #e9ecf1; }
+:root[data-appearance="dark"] .group-dialog { background: var(--app-surface); color: var(--app-text); }
 :root[data-appearance="dark"] .dialog-meta,
 :root[data-appearance="dark"] .dialog-action-status,
 :root[data-appearance="dark"] .game-badges-status,
@@ -141,9 +150,9 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] .group-members-status,
 :root[data-appearance="dark"] .group-dialog-status,
 :root[data-appearance="dark"] .user-profile-counts dt,
-:root[data-appearance="dark"] .group-dialog-counts dt { color: #9aa3b2; }
+:root[data-appearance="dark"] .group-dialog-counts dt { color: var(--app-muted); }
 :root[data-appearance="dark"] .dialog-description,
-:root[data-appearance="dark"] .group-dialog-description { color: #c6cdd9; }
+:root[data-appearance="dark"] .group-dialog-description { color: var(--app-body); }
 :root[data-appearance="dark"] .friend-search-wrap,
 :root[data-appearance="dark"] .friend-filter-wrap,
 :root[data-appearance="dark"] .friend-list > li,
@@ -154,41 +163,41 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] .group-role-list > li,
 :root[data-appearance="dark"] .group-members-list > li,
 :root[data-appearance="dark"] .user-profile-counts > div,
-:root[data-appearance="dark"] .group-dialog-counts > div { background: #1a1e26; border-color: #262b34; }
+:root[data-appearance="dark"] .group-dialog-counts > div { background: var(--app-raised); border-color: var(--app-border); }
 :root[data-appearance="dark"] .user-profile-section,
-:root[data-appearance="dark"] .group-dialog-section { border-top-color: #262b34; }
+:root[data-appearance="dark"] .group-dialog-section { border-top-color: var(--app-border); }
 :root[data-appearance="dark"] .user-dialog-close,
 :root[data-appearance="dark"] .group-dialog-close,
 :root[data-appearance="dark"] .user-dialog-actions button,
 :root[data-appearance="dark"] .profile-emotes li,
 :root[data-appearance="dark"] .server-sort,
-:root[data-appearance="dark"] .load-more { background: #232833; color: #e9ecf1; }
-:root[data-appearance="dark"] .dialog-actions .favorite-toggle { border-color: #303743; }
+:root[data-appearance="dark"] .load-more { background: var(--app-hover); color: var(--app-text); }
+:root[data-appearance="dark"] .dialog-actions .favorite-toggle { border-color: var(--app-border-strong); }
 
 /* The cloak screen is appended to <body>, not to .home, so it needs its own half. Its
    --ck-soft comes from the same accent-soft the section above mixed. */
 :root[data-appearance="dark"] dialog#cloak-ui {
-  background: #15181e; color: #e9ecf1; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  background: var(--app-surface); color: var(--app-text); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-head-text p,
 :root[data-appearance="dark"] dialog#cloak-ui h2,
 :root[data-appearance="dark"] dialog#cloak-ui .ck-text small,
 :root[data-appearance="dark"] dialog#cloak-ui .ck-foot p,
-:root[data-appearance="dark"] dialog#cloak-ui .ck-try-note { color: #9aa3b2; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-chip { background: #1f242c; border-color: #303743; color: #c6cdd9; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-tile { background: #1a1e26; border-color: #303743; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:hover { background: #232833; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-try-note { color: var(--app-muted); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-chip { background: var(--app-raised-hi); border-color: var(--app-border-strong); color: var(--app-body); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile { background: var(--app-raised); border-color: var(--app-border-strong); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:hover { background: var(--app-hover); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-tile:has(input:checked) { background: var(--ck-soft); }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-swatch { background: #232833; color: #9aa3b2; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:has(input:checked) .ck-swatch { background: #15181e; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-swatch { background: var(--app-hover); color: var(--app-muted); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:has(input:checked) .ck-swatch { background: var(--app-surface); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-tile-custom input[type="text"] {
-  background: #0f1218; border-color: #303743; color: #e9ecf1;
+  background: #0f1218; border-color: var(--app-border-strong); color: var(--app-text);
 }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-x { background: #232833; color: #c6cdd9; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-x { background: var(--app-hover); color: var(--app-body); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-x:hover { background: #2b323d; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-try { background: #1f242c; border-color: #303743; color: #e9ecf1; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-try { background: var(--app-raised-hi); border-color: var(--app-border-strong); color: var(--app-text); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-try:hover { background: #282e38; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-foot { background: #12151b; border-top-color: #232833; }
-:root[data-appearance="dark"] dialog#cloak-ui .ck-state { background: #232833; color: #9aa3b2; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-foot { background: #12151b; border-top-color: var(--app-hover); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-state { background: var(--app-hover); color: var(--app-muted); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-state.on { background: var(--ck-soft); color: var(--ck-accent); }
-:root[data-appearance="dark"] dialog#cloak-ui kbd { background: #1f242c; border-color: #303743; color: #c6cdd9; }
+:root[data-appearance="dark"] dialog#cloak-ui kbd { background: var(--app-raised-hi); border-color: var(--app-border-strong); color: var(--app-body); }

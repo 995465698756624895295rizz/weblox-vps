@@ -24,6 +24,10 @@
   }
 
   let mode = read();
+  // Persist the normalized value, so storage never keeps a mode the picker cannot show.
+  try {
+    if (localStorage.getItem(STORE) !== mode) localStorage.setItem(STORE, mode);
+  } catch {}
 
   // What the page actually paints: "system" is resolved once, here, and again whenever the
   // machine changes its mind.
