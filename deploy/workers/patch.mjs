@@ -76,21 +76,23 @@ edit(
   captchav2: "Roblox wants a CAPTCHA to finish a password sign-in, and only roblox.com can show it. Use Sign in with Roblox above.",
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
-  `const CHALLENGE_LIMIT =
-  "This mirror cannot show a two-step code or a CAPTCHA, so the sign-in cannot finish here. Use the self-hosted server instead.";
+  `const CHALLENGE_CAPTCHA =
+  "Roblox wants a CAPTCHA to finish this sign-in. This mirror cannot show one, so the password is not the problem; use the self-hosted server instead.";
+const CHALLENGE_TWO_STEP =
+  "This account has 2-step verification, and this mirror cannot show the code prompt, so the sign-in cannot finish here; use the self-hosted server instead.";
 const CHALLENGE_HELP = {
-  captcha: CHALLENGE_LIMIT,
-  captchav2: CHALLENGE_LIMIT,
-  twostepverification: CHALLENGE_LIMIT,
+  captcha: CHALLENGE_CAPTCHA,
+  captchav2: CHALLENGE_CAPTCHA,
+  twostepverification: CHALLENGE_TWO_STEP,
 };`,
-  "const CHALLENGE_LIMIT =",
+  "const CHALLENGE_CAPTCHA =",
 );
 
 edit(
   "webblox/host.js",
   'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
-  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. ${CHALLENGE_LIMIT}`;',
-  "before it accepts a password. ${CHALLENGE_LIMIT}",
+  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password, which this mirror cannot show; use the self-hosted server instead.`;',
+  "which this mirror cannot show; use the self-hosted server instead.",
 );
 
 // The prompt offered a proxy browser the page does not have, and a proxy sign-in that
