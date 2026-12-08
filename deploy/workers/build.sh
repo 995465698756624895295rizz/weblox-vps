@@ -69,7 +69,7 @@ mkdir -p "${SITE_DIR}/worker"
 cp -r public "${SITE_DIR}/public"
 cp dist/worker.js "${SITE_DIR}/worker/worker.js"
 
-log "adding noindex and the sign-in notice"
+log "adding noindex"
 bash "${SELF_DIR}/postbuild.sh" "${SITE_DIR}/public"
 
 cat > "${SITE_DIR}/deploy.json" <<'JSON'

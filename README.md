@@ -86,17 +86,26 @@ The fixes it applies:
   `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
   thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
   route refuses any host that is not Roblox's CDN.
-- **Visitor honesty.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, adds a
-  dismissible notice, and disables the launcher's inert "Sign in" control.
+- **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
+  Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
+  page, because the app's own sign-in works here (below).
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
-`js.rbxcdn.com` and `metrics.roblox.com`, and Roblox's home feed renders through the proxy with its
-thumbnails (served through `/cdnfetch`, not the relay). Sign-in
-does **not** work: the login page pulls ~120 scripts, they arrive through the relay as 500s
-(`tls handshake eof`), and `#react-login-web-app` stays empty — no username or password field — after
-waiting a minute. A Worker may hold only a handful of outbound sockets, which is why most of those
-streams fail. So the WASM client never boots and no game can be joined on this host; the VPS path
-above is the one that actually plays.
+`js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
+thumbnails are served through `/cdnfetch` instead of the relay.
+
+Signing in needs **no `.ROBLOSECURITY` cookie**. The client's own prompt asks for a Roblox username
+or email and password and posts them to `auth.roblox.com/v2/login` through the relay; Roblox answers
+and its `.ROBLOSECURITY` goes straight into the page's cookie jar, then the engine's requests carry
+it. A deliberately wrong account there comes back as Roblox's own "Incorrect username or password",
+so the request really reaches Roblox and its reply really comes back. The cookie field under the
+prompt is a fallback, not a step.
+
+Two limits remain. Accounts that Roblox answers with a two-step code or a CAPTCHA cannot finish:
+the prompt tells them to use the proxy browser, and `/proxy/` does not load — the login page pulls
+~120 scripts, they arrive through the relay as 500s (`tls handshake eof`), and
+`#react-login-web-app` stays empty. And joining an experience has not been confirmed end to end on
+this host; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
