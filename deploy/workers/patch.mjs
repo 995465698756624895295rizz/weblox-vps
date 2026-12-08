@@ -69,6 +69,8 @@ copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/c
 // Roblox" control is display:none in the client's own markup, and there is no proxy
 // browser behind it. Upstream sent those accounts to that control, and the prompt
 // advertised a proxy browser the page does not have, so both are rewritten here.
+const PASTE_COOKIE = "Paste a .ROBLOSECURITY cookie from roblox.com below";
+
 edit(
   "webblox/host.js",
   `const CHALLENGE_HELP = {
@@ -77,9 +79,9 @@ edit(
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
   `const CHALLENGE_CAPTCHA =
-  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one. Paste a .ROBLOSECURITY cookie from roblox.com below, or use the self-hosted server.";
+  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one. ${PASTE_COOKIE}, or use the self-hosted server.";
 const CHALLENGE_TWO_STEP =
-  "This account has 2-step verification, and this mirror cannot show the code prompt. Paste a .ROBLOSECURITY cookie from roblox.com below, or use the self-hosted server.";
+  "This account has 2-step verification, and this mirror cannot show the code prompt. ${PASTE_COOKIE}, or use the self-hosted server.";
 const CHALLENGE_HELP = {
   captcha: CHALLENGE_CAPTCHA,
   captchav2: CHALLENGE_CAPTCHA,
@@ -105,6 +107,8 @@ edit(
   `  say("Checking your Roblox session…");`,
   `  // The same allocation the engine makes next; a build that refuses it cannot
   // render a frame, and the engine only says so as a blank "Unable to start".
+  // 32768 is the engine's default at the pinned build; the engine reads the live
+  // FIntWasmMemoryPages flag, so a change there would move the real requirement.
   try {
     new WebAssembly.Memory({ initial: 32768, maximum: 32768, shared: true });
   } catch {

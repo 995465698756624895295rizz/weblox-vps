@@ -15,7 +15,7 @@ import { extname, join, normalize, resolve } from "node:path";
 
 const SITE = "https://weblox-wsvesr.freebuff.site";
 const ROOT = resolve(process.env.BLOX_ROOT ?? join(import.meta.dir, "../../deploy-artifacts/weblox/public/blox"));
-const PORT = Number(process.env.PORT ?? 8791);
+const PORT = Number(process.env.PORT || 8791) || 8791;
 
 // Same limits as the Worker relay: raw TCP, Roblox hosts, port 443 only.
 const ALLOWED_HOST = /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com|arkoselabs\.com|funcaptcha\.com)$/i;
@@ -154,6 +154,14 @@ Bun.serve({
               },
             },
           });
+          // A CLOSE can arrive while this connect was pending; drop the socket
+          // rather than leave it open for the life of the process.
+          if (streams.get(id) !== stream) {
+            try {
+              stream.socket.end();
+            } catch {}
+            return;
+          }
           for (const chunk of stream.pending) {
             try {
               stream.socket.write(chunk);

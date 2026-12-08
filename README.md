@@ -136,8 +136,8 @@ bun deploy/local/run.mjs      # serves it with its own Wisp relay on 127.0.0.1:8
 Open `http://127.0.0.1:8791/blox/` in Chrome or Edge: the engine needs a 2 GiB WebAssembly heap,
 which some embedded browsers cannot allocate. Engine files are streamed from the public deployment,
 so the site has to be up; the relay only ever leaves this machine for the Roblox hosts the Worker
-relay also allows. Password sign-in and the session check after a reload were verified here;
-joining a place was not.
+relay also allows. Signing in on the launcher and the session check after a reload were verified
+here; joining a place was not, and this browser's engine stops at the 2 GiB probe above.
 
 ---
 
