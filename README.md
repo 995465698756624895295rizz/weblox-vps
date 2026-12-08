@@ -70,7 +70,7 @@ page.
 ./deploy/workers/build.sh
 ```
 
-That clones the fork at a pinned commit, applies the three fixes below, builds `public/`, bundles
+That clones the fork at a pinned commit, applies the fixes below, builds `public/`, bundles
 the worker and stages everything under `deploy-artifacts/weblox/` (gitignored). Deploy that
 directory's `deploy.json` with the Sites manifest. `deploy/workers/site.txt` records the project id.
 
@@ -86,6 +86,10 @@ The fixes it applies:
   `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
   thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
   route refuses any host that is not Roblox's CDN.
+- **Sign-in help.** Upstream tells an account that Roblox answers with a two-step code or a CAPTCHA to
+  "Use Sign in with Roblox above". That control is `display: none` in the client's own markup and
+  there is no proxy browser behind it here, so the build rewrites those strings to say the sign-in
+  cannot finish on this host and to use the self-hosted server.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
@@ -94,7 +98,7 @@ The fixes it applies:
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
 thumbnails are served through `/cdnfetch` instead of the relay.
 
-Signing in needs **no `.ROBLOSECURITY` cookie**. The client's own prompt asks for a Roblox username
+Signing in leaves **no `.ROBLOSECURITY` cookie to hunt for**. The client's own prompt asks for a Roblox username
 or email and password and posts them to `auth.roblox.com/v2/login` through the relay; Roblox answers
 and its `.ROBLOSECURITY` goes straight into the page's cookie jar, then the engine's requests carry
 it. A deliberately wrong account there comes back as Roblox's own "Incorrect username or password",
@@ -103,10 +107,9 @@ prompt is a fallback, not a step.
 
 Two limits remain. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
 scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
-stays empty. The prompt tells an account that Roblox answers with a two-step code or a CAPTCHA to
-finish in that proxy browser, but the control it names ("Sign in with Roblox") is hidden in the
-client's own markup (`display: none`), so on this host such an account has no way in at all. And
-joining an experience has not been confirmed end to end; the VPS path above is the one known to play.
+stays empty — so an account that Roblox answers with a two-step code or a CAPTCHA has no way in here,
+which the patched help text now says instead of pointing at the hidden control. And joining an
+experience has not been confirmed end to end; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /

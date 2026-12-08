@@ -14,15 +14,25 @@ if (!work) {
 
 let applied = 0;
 
+// A Windows checkout turns the tree's line endings into CRLF; the anchors below are written
+// with LF. Accept either, so the same script works from a fresh clone on any OS.
+const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
+
 function edit(rel, find, replace, marker) {
   const file = `${work}/${rel}`;
   const src = readFileSync(file, "utf8");
   if (src.includes(marker)) return; // already applied
-  if (!src.includes(find)) {
-    console.error(`[patch] anchor missing in ${rel}:\n${find}`);
-    process.exit(65);
+  let from = find;
+  let to = replace;
+  if (!src.includes(from)) {
+    if (!src.includes(crlf(find))) {
+      console.error(`[patch] anchor missing in ${rel}:\n${find}`);
+      process.exit(65);
+    }
+    from = crlf(find);
+    to = crlf(replace);
   }
-  writeFileSync(file, src.replace(find, replace));
+  writeFileSync(file, src.replace(from, to));
   applied++;
 }
 
@@ -54,6 +64,32 @@ edit(
 );
 
 copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/cdn.ts`);
+
+// A challenge (a two-step code, a CAPTCHA) cannot be shown here: the prompt's "Sign in
+// with Roblox" control is display:none in the client's own markup, and there is no
+// proxy browser behind it on this host. Upstream's help sent those accounts to it
+// anyway; say where they can actually finish instead of at a button that is not there.
+edit(
+  "webblox/host.js",
+  `const CHALLENGE_HELP = {
+  captcha: "Roblox wants a CAPTCHA to finish a password sign-in, and only roblox.com can show it. Use Sign in with Roblox above.",
+  captchav2: "Roblox wants a CAPTCHA to finish a password sign-in, and only roblox.com can show it. Use Sign in with Roblox above.",
+  twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
+};`,
+  `const CHALLENGE_HELP = {
+  captcha: "Roblox wants a CAPTCHA to finish a password sign-in. This mirror has no proxy browser on this host to show it, so the sign-in cannot finish here; use the self-hosted server in the README.",
+  captchav2: "Roblox wants a CAPTCHA to finish a password sign-in. This mirror has no proxy browser on this host to show it, so the sign-in cannot finish here; use the self-hosted server in the README.",
+  twostepverification: "This account has 2-step verification, and this mirror has no proxy browser on this host to take the code, so the sign-in cannot finish here; use the self-hosted server in the README.",
+};`,
+  "no proxy browser on this host",
+);
+
+edit(
+  "webblox/host.js",
+  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
+  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. This mirror has no proxy browser on this host, so it cannot finish; use the self-hosted server in the README.`;',
+  "so it cannot finish; use the self-hosted server",
+);
 
 edit(
   "src/worker.ts",
