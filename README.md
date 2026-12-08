@@ -95,11 +95,12 @@ The fixes it applies:
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
-- **Roblox's look, and laptop screens.** The fork follows the machine's dark mode and drew one home
-  row; roblox.com is light and full of carousels. `deploy/workers/look.css` (appended to the fork's
-  stylesheet by `patch.mjs`) restates the light surfaces after the fork's dark block and collapses
-  the rail at 1024 px, and `patch.mjs` turns the single trending call into the first three lists
-  `get-sorts` already returns, so the home page is three rows instead of one.
+- **Roblox's look, and laptop screens.** The fork followed the machine's dark mode and drew one
+  home row. This page is roblox.com's *app* surface — search, rail, cards — which is light whatever
+  the OS theme is; the dark roblox.com page is its signed-out marketing one, which this is not. So
+  `patch.mjs` deletes the fork's dark palette rather than overriding it, appends
+  `deploy/workers/look.css` for Roblox's blue and the small-screen layout, and renders the first
+  three lists `get-sorts` already returns without repeating a game between rows.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
@@ -204,11 +205,13 @@ all it needs — no extension, no install. What it asks of the machine:
 | Network | The relay needs WebSocket upgrades and outbound TLS to Roblox. Most school filters block both, and `*.trycloudflare.com` is commonly blocked outright. |
 
 What this build does for a machine like that: the launcher stays light whatever the OS theme is
-(roblox.com has no dark web theme), the rail collapses to a horizontal strip at 1024 px so a
-1024×600 screen keeps a full-width feed, nothing scrolls sideways, hover-only reveals are always
-shown on touch, and the Worker pins the engine's graphics quality to its lowest level. Measured at
-1024×600 in this browser: three home rows, 72 cards, no horizontal scroll, and Dungeon Quest still
-reached its title screen with the canvas at the full 1024×600.
+(roblox.com's app surface is light; only its signed-out landing page is dark), the rail collapses to
+a horizontal strip at 1024 px so a 1024×600 screen keeps a full-width feed, nothing scrolls
+sideways, hover-only reveals are always shown on touch, and the Worker pins the engine's graphics
+quality to its lowest level — `DFIntDebugFRMQualityLevelOverride` 1, which Roblox documents as
+quality level 1. Measured at 1024×600 in this browser: three home rows with no repeated games, no
+horizontal scroll, and Dungeon Quest still reached its title screen with the canvas at the full
+1024×600.
 
 Honest summary: on a school network this usually will not load at all, and that is the filter rather
 than the client. On a Chromebook with unrestricted network and a GPU that is not blocklisted it runs

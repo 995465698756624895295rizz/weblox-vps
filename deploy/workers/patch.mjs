@@ -171,13 +171,22 @@ edit(
   `async function publicTrendingRows() {
   const params = new URLSearchParams({ sessionId: crypto.randomUUID() });
   const response = await robloxJson(\`https://apis.roblox.com/explore-api/v1/get-sorts?\${params}\`);
+  const seen = new Set();
   const sorts = (response.sorts ?? [])
     .filter((entry) => Array.isArray(entry.games) && entry.games.length)
     .slice(0, 3)
-    .map((sort) => ({
-      title: sort.sortDisplayName || "Experiences",
-      games: sort.games.filter((game) => game?.universeId && game?.rootPlaceId).slice(0, 24),
-    }));
+    .map((sort) => {
+      const games = [];
+      for (const game of sort.games) {
+        if (!game?.universeId || !game?.rootPlaceId) continue;
+        const id = String(game.universeId);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        games.push(game);
+        if (games.length === 24) break;
+      }
+      return { title: sort.sortDisplayName || "Experiences", games };
+    });
   if (!sorts.some((row) => row.games.length)) {
     throw new Error("Roblox did not return any trending experiences.");
   }
@@ -214,13 +223,48 @@ edit(
   "await publicTrendingRows();",
 );
 
-// The launcher's own style is upstream's; this layer keeps roblox.com's light
-// surfaces when the laptop is set to dark mode and makes the layout work at
-// Chromebook sizes. Appended, so equal-specificity rules win, and guarded so a
+const cssFile = `${work}/webblox/host.css`;
+let css = readFileSync(cssFile, "utf8");
+
+// The fork swaps in a dark palette when the machine is set to dark mode. This page is
+// roblox.com's app surface — search, rail, cards — which is light whatever the OS says
+// (the dark roblox.com page is the signed-out marketing one), so the block is removed
+// rather than overridden: restating the surfaces by hand left dark chips inside the
+// white dialogs it did not name.
+const darkStart = css.indexOf("@media (prefers-color-scheme: dark) {");
+if (darkStart !== -1) {
+  const afterDark = css.indexOf("@media (max-width: 760px)", darkStart);
+  if (afterDark === -1) {
+    console.error("[patch] the dark block no longer ends at the 760px breakpoint");
+    process.exit(66);
+  }
+  css = css.slice(0, darkStart) + css.slice(afterDark);
+  writeFileSync(cssFile, css);
+  applied++;
+}
+
+// A detail request that fails printed the transport's stack trace as if it were the
+// game's description. A player should get a sentence; the detail belongs in the console.
+edit(
+  "webblox/host.js",
+  `      }).catch((error) => {
+        if (selectedGame === selected && !game.description) {
+          dialogDescription.textContent = \`Couldn't load description: \${error?.message || error}\`;
+        }
+      });`,
+  `      }).catch((error) => {
+        console.warn("experience detail failed", error);
+        if (selectedGame === selected && !game.description) {
+          dialogDescription.textContent = "The description could not be loaded here.";
+        }
+      });`,
+  "The description could not be loaded here.",
+);
+
+// The rest of the launcher's style is upstream's; this layer carries the palette and
+// the Chromebook layout. Appended, so equal-specificity rules win, and guarded so a
 // re-run does not stack copies.
 const LOOK_MARKER = "/* weblox-vps: roblox look + small screens */";
-const cssFile = `${work}/webblox/host.css`;
-const css = readFileSync(cssFile, "utf8");
 if (!css.includes(LOOK_MARKER)) {
   const look = readFileSync(fileURLToPath(new URL("./look.css", import.meta.url)), "utf8");
   writeFileSync(cssFile, `${css.trimEnd()}\n\n${LOOK_MARKER}\n${look}`);
