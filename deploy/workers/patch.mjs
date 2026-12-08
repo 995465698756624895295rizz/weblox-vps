@@ -96,20 +96,23 @@ edit(
 );
 
 // The engine asks for a 2 GiB shared WebAssembly memory before it renders a
-// frame. Desktop Chrome and Firefox grant it; some embedded Chromium builds cap
-// a single memory at 1 GiB, and the engine's own failure is an unhelpful "Unable
-// to start Roblox". Name the browser problem while there is still a message.
+// frame. Desktop Chrome grants it; some embedded Chromium builds cap a single
+// memory at 1 GiB, and the engine's own failure is an unhelpful "Unable to start
+// Roblox". Name the browser problem before anyone is asked to sign in for a game
+// this browser can never start.
 edit(
   "webblox/host.js",
-  `  say("Starting…");`,
-  `  say("Starting…");
+  `  say("Checking your Roblox session…");`,
+  `  // The same allocation the engine makes next; a build that refuses it cannot
+  // render a frame, and the engine only says so as a blank "Unable to start".
   try {
     new WebAssembly.Memory({ initial: 32768, maximum: 32768, shared: true });
   } catch {
     throw new Error(
       "This browser cannot give Roblox the 2 GiB of WebAssembly memory its client needs, so the game cannot start here. Open this mirror in Chrome or Edge.",
     );
-  }`,
+  }
+  say("Checking your Roblox session…");`,
   "2 GiB of WebAssembly memory",
 );
 
@@ -118,15 +121,15 @@ edit(
 edit(
   "webblox/host.js",
   `<p>Sign in with your Roblox username and password, or in this site's proxy browser. Either way the session ends up here, so there is no cookie to copy.</p>`,
-  `<p>Sign in with your Roblox username and password. The session stays in this browser, so there is no cookie to copy.</p>`,
-  "The session stays in this browser, so there is no cookie to copy.",
+  `<p>Sign in with your Roblox username and password; the session stays in this browser, so the password path has no cookie to copy.</p>`,
+  "so the password path has no cookie to copy.",
 );
 
 edit(
   "webblox/host.js",
   `<p>Roblox asks some sign-ins for a CAPTCHA or a two-step code; only the proxy browser can show those.</p>`,
-  `<p>Roblox sometimes asks for a two-step code or a CAPTCHA, which this mirror cannot show.</p>`,
-  "which this mirror cannot show.",
+  `<p>If Roblox asks for a CAPTCHA or a two-step code, this mirror cannot show it; paste a <code>.ROBLOSECURITY</code> cookie from roblox.com below instead.</p>`,
+  "paste a <code>.ROBLOSECURITY</code> cookie from roblox.com below instead.",
 );
 
 edit(

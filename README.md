@@ -89,7 +89,7 @@ The fixes it applies:
 - **Sign-in help.** Upstream tells an account that Roblox answers with a two-step code or a CAPTCHA
   to "Use Sign in with Roblox above", a control the client keeps `display: none`, and its prompt
   offers a proxy browser this host does not have. The build rewrites those strings to say the
-  sign-in cannot finish here and to use the self-hosted server.
+  sign-in cannot finish here, and to paste a cookie from roblox.com or use the self-hosted server.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
@@ -98,23 +98,46 @@ The fixes it applies:
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
 thumbnails are served through `/cdnfetch` instead of the relay.
 
-Signing in leaves **no `.ROBLOSECURITY` cookie to hunt for**. The client's own prompt asks for a
-Roblox username or email and password, and posts them to `auth.roblox.com/v2/login` through the
-relay; Roblox answers
-and its `.ROBLOSECURITY` goes straight into the page's cookie jar, then the engine's requests carry
-it. A deliberately wrong account there comes back as Roblox's own "Incorrect username or password",
-so the request really reaches Roblox and its reply really comes back. The cookie field under the
-prompt is a fallback, not a step.
+**Signing in with a password is what this host cannot finish.** The prompt posts to
+`auth.roblox.com/v2/login` through the relay, that request leaves from Cloudflare, and Roblox answers
+it with a CAPTCHA instead of a session. The same page, the same account and the same request sign in
+without a challenge when the relay runs from an ordinary connection (see “Run it on this machine”),
+so the block is the host's address, not the account. Roblox's own "Incorrect username or password"
+still comes back for a deliberately wrong account, so the request really reaches Roblox. The prompt
+now says this and points at its `.ROBLOSECURITY` field: a value is checked against
+`users.roblox.com/v1/users/authenticated` before it is kept, a wrong one comes back as rejected, and
+a real one has not been run here end to end.
 
-Two limits remain. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
+Two more limits. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
 scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
-stays empty — so an account that Roblox answers with a two-step code or a CAPTCHA has no way in here,
-which the patched help text now says instead of pointing at the hidden control. And joining an
-experience has not been confirmed end to end; the VPS path above is the one known to play.
+stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame:
+desktop Chrome and Edge grant it, some embedded Chromium builds cap a single memory near 1 GiB, and
+the page probes that allocation before it asks for a session, so a browser that cannot host the
+engine says so instead of ending at "Unable to start Roblox". Joining an experience has not been
+confirmed end to end here; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
 `Cross-Origin-Embedder-Policy` headers the WASM engine requires.
+
+---
+
+## Run it on this machine
+
+The deployed Worker relays through Cloudflare, and Roblox answers a password sign-in from there with
+a CAPTCHA. Relayed from your own connection the same sign-in goes through, which is also the quickest
+way to check a change before deploying it.
+
+```bash
+./deploy/workers/build.sh     # builds the page into deploy-artifacts/weblox/public/blox
+bun deploy/local/run.mjs      # serves it with its own Wisp relay on 127.0.0.1:8791
+```
+
+Open `http://127.0.0.1:8791/blox/` in Chrome or Edge: the engine needs a 2 GiB WebAssembly heap,
+which some embedded browsers cannot allocate. Engine files are streamed from the public deployment,
+so the site has to be up; the relay only ever leaves this machine for the Roblox hosts the Worker
+relay also allows. Password sign-in and the session check after a reload were verified here;
+joining a place was not.
 
 ---
 
@@ -230,6 +253,7 @@ deploy/
   update.sh                   # pull a new upstream commit, rebuild, restart
   tunnel-setup.sh             # Cloudflare Tunnel: config, DNS, service
   lib.sh                      # shared helpers for the three scripts
+  local/run.mjs               # serve the built page with a relay on this machine
   weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress
