@@ -78,7 +78,10 @@
   // The mirror marks card art loading="lazy", and the intersection that would load it
   // never fires inside a proxied document, so every card stayed blank. Eager loading is
   // cheap here — the thumbnails are already sized for the cards — and it works.
+  const observed = new WeakSet();
   const eagerImages = (win) => {
+    if (!win || observed.has(win)) return;
+    observed.add(win);
     try {
       const doc = win.document;
       let queued = false;
@@ -137,10 +140,12 @@
     return new RelayErrors();
   };
 
-  // A document that loads is not the mirror: an error page loads too. The launcher
-  // renders `.home` as soon as its own script runs, so its presence is what says the
-  // proxied page is the mirror and not a relay or host error page.
-  const waitForLauncher = (timeoutMs) => new Promise((resolve) => {
+  // A document that loads is not the mirror: an error page loads too. Both mirror pages
+  // (launcher and game) are the same shell, which loads `host.js`; the launcher also
+  // builds `.home` once it runs.
+  const isMirror = (doc) => !!doc && (!!doc.querySelector(".home") || !!doc.querySelector('script[src*="host.js"]'));
+
+  const waitForMirror = (timeoutMs) => new Promise((resolve) => {
     const deadline = Date.now() + timeoutMs;
     const tick = () => {
       let doc = null;
@@ -149,7 +154,7 @@
       } catch {
         doc = null;
       }
-      if (doc && (doc.querySelector(".home") || doc.querySelector("#app"))) return resolve(true);
+      if (isMirror(doc)) return resolve(true);
       if (Date.now() > deadline) return resolve(false);
       setTimeout(tick, 200);
     };
@@ -210,8 +215,8 @@
     // A relay error may have failed this boot while the load was pending; success now
     // would paint "Proxied" over the failure card.
     if (failed) return;
-    if (!(await waitForLauncher(25000))) {
-      throw new Error(`The page loaded but the launcher did not render. ${wisp} answered with something that is not the mirror.`);
+    if (!(await waitForMirror(25000))) {
+      throw new Error(`The page loaded but the mirror did not render. ${wisp} answered with something that is not the mirror.`);
     }
     if (failed) return;
     eagerImages(frameEl.contentWindow);

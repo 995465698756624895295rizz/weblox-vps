@@ -206,12 +206,18 @@ browser.
 
 **What it carries, honestly.** The launcher renders through the proxy — measured here: the home feed
 with four rows and 88 cards, live player counts, thumbnails, search, the account menu's appearance
-and theme rows. The engine is a 100 MB download per session through the relay, so a join is slow,
-and the page still has to be reachable from wherever the relay runs. Scramjet owns the service
-worker on that origin, so the mirror's own relay cannot register there; `patch.mjs` makes it skip
-that step instead of throwing, and the proxy carries the requests the relay would have carried. The
-engine's traffic in a proxied copy is therefore Scramjet's, not this deployment's relay — sessions
-the engine starts are unproven through it.
+and theme rows, a game's dialog with its 768×432 art. Choosing a game and pressing **Play** moves the
+proxied frame to the game's own URL and the client shell renders there ("Checking your Roblox
+session…"), so the navigation a join needs survives the proxy.
+
+**What it does not carry is a finished join.** The client then asks for a Roblox session, and signing
+in with a password from this host's relay stops at Roblox's CAPTCHA (see the sign-in section above) —
+so the engine, a 100 MB download per session through a shared 500 kB/s demo relay, was not run through
+this shell. A pasted `.ROBLOSECURITY` cookie is the route that would skip that, and it was not tried
+here. Scramjet owns the service worker on that origin, so the mirror's own relay cannot register
+there; `patch.mjs` makes it skip that step instead of throwing, and the proxy carries the requests the
+relay would have carried. The engine's traffic in a proxied copy is therefore Scramjet's, not this
+deployment's relay — sessions the engine starts are unproven through it.
 
 ---
 
