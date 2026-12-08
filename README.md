@@ -86,10 +86,10 @@ The fixes it applies:
   `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
   thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
   route refuses any host that is not Roblox's CDN.
-- **Sign-in help.** Upstream tells an account that Roblox answers with a two-step code or a CAPTCHA to
-  "Use Sign in with Roblox above". That control is `display: none` in the client's own markup and
-  there is no proxy browser behind it here, so the build rewrites those strings to say the sign-in
-  cannot finish on this host and to use the self-hosted server.
+- **Sign-in help.** Upstream tells an account that Roblox answers with a two-step code or a CAPTCHA
+  to "Use Sign in with Roblox above", a control the client keeps `display: none`, and its prompt
+  offers a proxy browser this host does not have. The build rewrites those strings to say the
+  sign-in cannot finish here and to use the self-hosted server.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
@@ -98,8 +98,9 @@ The fixes it applies:
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
 thumbnails are served through `/cdnfetch` instead of the relay.
 
-Signing in leaves **no `.ROBLOSECURITY` cookie to hunt for**. The client's own prompt asks for a Roblox username
-or email and password and posts them to `auth.roblox.com/v2/login` through the relay; Roblox answers
+Signing in leaves **no `.ROBLOSECURITY` cookie to hunt for**. The client's own prompt asks for a
+Roblox username or email and password, and posts them to `auth.roblox.com/v2/login` through the
+relay; Roblox answers
 and its `.ROBLOSECURITY` goes straight into the page's cookie jar, then the engine's requests carry
 it. A deliberately wrong account there comes back as Roblox's own "Incorrect username or password",
 so the request really reaches Roblox and its reply really comes back. The cookie field under the
@@ -298,8 +299,10 @@ sudo systemctl daemon-reload
   or not you intend it, which is why this should stay single-user. Keep it behind Access or
   basic auth, and only ever sign in on an instance you control.
 - **The published mirror is a demo, not a way in.** <https://weblox-wsvesr.freebuff.site> is public
-  and unauthenticated. It cannot complete a sign-in (see the Workers section), so no credentials
-  reach it — keep it that way, and never sign in on an instance you do not control.
+  and unauthenticated, and its prompt does take a Roblox username and password and forward them to
+  `auth.roblox.com` (see the Workers section). Anyone with the link can use it with their own
+  account, and whoever serves the page could alter the code that carries the password — so treat it
+  as a demo and sign in on an instance you control.
 - **Rate limits and bans.** Heavy proxied traffic may get the VPS IP flagged by Roblox.
 - **Ephemeral engine.** Upstream fetches a live client build; Roblox can change or block it at
   any time and this deployment will break until upstream adapts.

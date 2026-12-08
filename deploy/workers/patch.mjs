@@ -65,10 +65,10 @@ edit(
 
 copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/cdn.ts`);
 
-// A challenge (a two-step code, a CAPTCHA) cannot be shown here: the prompt's "Sign in
-// with Roblox" control is display:none in the client's own markup, and there is no
-// proxy browser behind it on this host. Upstream's help sent those accounts to it
-// anyway; say where they can actually finish instead of at a button that is not there.
+// A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with
+// Roblox" control is display:none in the client's own markup, and there is no proxy
+// browser behind it. Upstream sent those accounts to that control, and the prompt
+// advertised a proxy browser the page does not have, so both are rewritten here.
 edit(
   "webblox/host.js",
   `const CHALLENGE_HELP = {
@@ -76,19 +76,37 @@ edit(
   captchav2: "Roblox wants a CAPTCHA to finish a password sign-in, and only roblox.com can show it. Use Sign in with Roblox above.",
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
-  `const CHALLENGE_HELP = {
-  captcha: "Roblox wants a CAPTCHA to finish a password sign-in. This mirror has no proxy browser on this host to show it, so the sign-in cannot finish here; use the self-hosted server in the README.",
-  captchav2: "Roblox wants a CAPTCHA to finish a password sign-in. This mirror has no proxy browser on this host to show it, so the sign-in cannot finish here; use the self-hosted server in the README.",
-  twostepverification: "This account has 2-step verification, and this mirror has no proxy browser on this host to take the code, so the sign-in cannot finish here; use the self-hosted server in the README.",
+  `const CHALLENGE_LIMIT =
+  "This mirror cannot show a two-step code or a CAPTCHA, so the sign-in cannot finish here. Use the self-hosted server instead.";
+const CHALLENGE_HELP = {
+  captcha: CHALLENGE_LIMIT,
+  captchav2: CHALLENGE_LIMIT,
+  twostepverification: CHALLENGE_LIMIT,
 };`,
-  "no proxy browser on this host",
+  "const CHALLENGE_LIMIT =",
 );
 
 edit(
   "webblox/host.js",
   'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
-  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. This mirror has no proxy browser on this host, so it cannot finish; use the self-hosted server in the README.`;',
-  "so it cannot finish; use the self-hosted server",
+  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. ${CHALLENGE_LIMIT}`;',
+  "before it accepts a password. ${CHALLENGE_LIMIT}",
+);
+
+// The prompt offered a proxy browser the page does not have, and a proxy sign-in that
+// this host cannot serve. Say what the form actually does.
+edit(
+  "webblox/host.js",
+  `<p>Sign in with your Roblox username and password, or in this site's proxy browser. Either way the session ends up here, so there is no cookie to copy.</p>`,
+  `<p>Sign in with your Roblox username and password. The session stays in this browser, so there is no cookie to copy.</p>`,
+  "The session stays in this browser, so there is no cookie to copy.",
+);
+
+edit(
+  "webblox/host.js",
+  `<p>Roblox asks some sign-ins for a CAPTCHA or a two-step code; only the proxy browser can show those.</p>`,
+  `<p>Roblox sometimes asks for a two-step code or a CAPTCHA, which this mirror cannot show.</p>`,
+  "which this mirror cannot show.",
 );
 
 edit(
