@@ -1,101 +1,71 @@
 // Automatic render resolution.
 //
-// The engine sizes its drawing buffer from the canvas's client size times
-// `getEffectiveDevicePixelRatio()` on the loader context, and re-applies that whenever the
-// window or the display changes. It always asks for the full display resolution, which on a
-// weak machine — a school Chromebook is the case this was built for — is the difference
+// The player sizes its drawing buffer from the canvas's client size times
+// `getEffectiveDevicePixelRatio()`, and it always asks for the full display resolution. On a
+// weak machine — a school Chromebook is the case this was built for — that is the difference
 // between a smooth game and a slideshow.
 //
-// This watches the real frame rate and moves a scale between 50% and 100% of the display
-// resolution, through the engine's own hooks: the same multiplier for the size, and
-// `update_pixel_ratio` to apply it. The engine keeps ownership of the canvas — nothing here
-// writes canvas.width behind its back, so a WebGL/WebGPU context is never resized without
-// the engine knowing.
+// This moves a scale between 50% and 100% of the display resolution from the frame rate it
+// measures, and asks the player to recompute the buffer afterwards. Two details make that
+// more than a multiplier nobody reads:
 //
-// ?scale=off turns it off; ?scale=0.75 pins a fixed scale. window.__bloxResolution reports the
-// current state, and window.__bloxSetResolution(0.6) sets it by hand.
+//   - the player resizes only when its own ResizeObserver has seen the canvas box change, so
+//     a scale change moves the box by one pixel and puts it back on the next frame;
+//   - the size it asks for comes from `getEffectiveDevicePixelRatio()`, which is wrapped here
+//     to include the scale. Nothing writes canvas.width behind the player's back.
+//
+// Sampling waits until the loading overlay is gone, so the 100 MB engine load does not look
+// like a machine that cannot keep up, and it only runs while the tab is visible.
+//
+// ?scale=off disables it, ?scale=0.75 pins a scale, and ?scale=auto is the default. The
+// pin is kept in localStorage because starting a game replaces the query string. At runtime
+// window.__bloxSetResolution(0.6) pins and persists one, and window.__bloxSetResolution("auto")
+// hands it back to the frame rate. window.__bloxResolution reports the current state.
 (() => {
-  const params = new URLSearchParams(location.search);
-  const requested = params.get("scale");
-  if (requested === "off") return;
-
+  const STORE = "blox.scale";
   const MIN = 0.5;
   const MAX = 1;
   const LOW_FPS = 45;
   const HIGH_FPS = 57;
+  const WINDOW_MS = 1000;
+  const RAISE_GAP_MS = 10000;
 
   const clamp = (value) => Math.min(MAX, Math.max(MIN, Math.round(value * 100) / 100));
-  const wanted = requested && requested !== "auto" ? Number(requested) : NaN;
-  // ?scale=0.75 starts at that scale and stays there; anything unreadable behaves like auto.
-  const pin = Number.isFinite(wanted) ? clamp(wanted) : null;
 
-  const state = { scale: pin ?? 1, fps: 0, width: 0, height: 0, engine: false, pinned: pin !== null };
+  function preference() {
+    const requested = new URLSearchParams(location.search).get("scale");
+    if (requested === "off") return { off: true, scale: null };
+    if (requested && requested !== "auto") {
+      const pinned = Number(requested);
+      if (Number.isFinite(pinned)) return { off: false, scale: clamp(pinned) };
+    }
+    if (requested === "auto") return { off: false, scale: null };
+    try {
+      const stored = localStorage.getItem(STORE);
+      if (stored && stored !== "auto") {
+        const pinned = Number(stored);
+        if (Number.isFinite(pinned)) return { off: false, scale: clamp(pinned) };
+      }
+    } catch {}
+    return { off: false, scale: null };
+  }
+
+  const chosen = preference();
+  if (chosen.off) return;
+
+  const state = { scale: chosen.scale ?? 1, fps: 0, engine: false, pinned: chosen.scale !== null };
   let originalRatio = null;
   let wrapped = null;
-
-  function publish() {
-    window.__bloxResolution = { ...state };
-    window.dispatchEvent(new CustomEvent("blox:resolution", { detail: { ...state } }));
-  }
 
   function loaderContext() {
     return window.__wasmLoaderContext;
   }
 
-  // The loader defines these once it starts the player, which happens after the session
-  // check, so the wrap waits for the function instead of assuming it is there.
-  function install() {
-    const context = loaderContext();
-    if (!context || typeof context.getEffectiveDevicePixelRatio !== "function") return false;
-    // Install, and keep checking: if the loader ever replaces its function, the hook is gone
-    // and the scale would silently stop reaching the canvas.
-    if (context.__bloxResolutionHooked && context.getEffectiveDevicePixelRatio === wrapped) return true;
-    originalRatio = context.getEffectiveDevicePixelRatio.bind(context);
-    wrapped = () => {
-      try {
-        const base = originalRatio();
-        return Number.isFinite(base) && base > 0 ? base * state.scale : base;
-      } catch {
-        // A hook must never be the reason the engine cannot size its canvas.
-        return originalRatio();
-      }
-    };
-    context.getEffectiveDevicePixelRatio = wrapped;
-    context.__bloxResolutionHooked = true;
-    state.engine = true;
-    // Nothing to tell the engine while the scale is still its own 1x.
-    if (state.scale !== 1) apply();
-    else publish();
-    return true;
+  function report() {
+    window.__bloxResolution = { ...state };
   }
 
-  function apply() {
-    const canvas = document.getElementById("canvas");
-    if (canvas) {
-      state.width = canvas.width;
-      state.height = canvas.height;
-    }
-    const context = loaderContext();
-    if (state.engine && context) {
-      try {
-        context.update_pixel_ratio?.(context.getEffectiveDevicePixelRatio());
-        context.applyPendingResize?.();
-      } catch {}
-    }
-    publish();
-  }
-
-  window.__bloxSetResolution = (value) => {
-    state.scale = clamp(Number(value) || 1);
-    state.pinned = true;
-    apply();
-    return state.scale;
-  };
-
-  const poll = setInterval(install, 1000);
-  setTimeout(() => clearInterval(poll), 30 * 60 * 1000);
-
-  // The whole decision, kept pure so it can be checked without a running engine: given the
+  // The whole decision, kept pure so it can be checked without a running player: given the
   // current scale and the last few one-second frame counts, what should the scale be?
   function decide(current, samples, now, lastRaiseAt) {
     if (samples.length < 2) return { scale: current, raised: false };
@@ -104,16 +74,87 @@
     if (steady < LOW_FPS && current > MIN) return { scale: clamp(current * 0.85), raised: false };
     // Raising is slower than dropping: a machine that just got comfortable should not be
     // pushed back into trouble every few seconds.
-    if (samples.length === 3 && steady > HIGH_FPS && current < MAX && now - lastRaiseAt > 10000) {
+    if (samples.length === 3 && steady > HIGH_FPS && current < MAX && now - lastRaiseAt > RAISE_GAP_MS) {
       return { scale: clamp(current * 1.1), raised: true };
     }
     return { scale: current, raised: false };
   }
   window.__bloxResolutionTest = { decide, MIN, MAX };
 
-  // Frame-rate sampling. Only while the tab is visible and the canvas is really on screen:
-  // a backgrounded tab is throttled to about 1 fps and would otherwise look like a machine
-  // that cannot keep up.
+  // Ask the player to recompute the drawing buffer at the current scale.
+  function resizeBuffer() {
+    const context = loaderContext();
+    const canvas = document.getElementById("canvas");
+    if (!state.engine || !context || !canvas) return;
+    try {
+      context.update_pixel_ratio?.(context.getEffectiveDevicePixelRatio());
+    } catch {}
+    // Its ResizeObserver is the only thing that sets the pending flag, so move the box by a
+    // pixel and restore it next frame; the player then sizes the buffer twice and lands on
+    // the full size at the new scale.
+    // A viewport unit, not a percentage: the canvas's parent has an automatic height, so a
+    // percentage would resolve against nothing and could collapse the box for a frame.
+    const inline = canvas.style.height;
+    canvas.style.height = "calc(100vh - 1px)";
+    requestAnimationFrame(() => {
+      canvas.style.height = inline;
+      try {
+        context.update_pixel_ratio?.(context.getEffectiveDevicePixelRatio());
+      } catch {}
+    });
+  }
+
+  function install() {
+    const context = loaderContext();
+    if (!context || typeof context.getEffectiveDevicePixelRatio !== "function") return false;
+    // Keep checking: if the player ever replaces its function, the hook is gone and the scale
+    // would silently stop reaching the buffer.
+    if (context.__bloxResolutionHooked && context.getEffectiveDevicePixelRatio === wrapped) return true;
+    originalRatio = context.getEffectiveDevicePixelRatio.bind(context);
+    wrapped = () => {
+      try {
+        const base = originalRatio();
+        return Number.isFinite(base) && base > 0 ? base * state.scale : base;
+      } catch {
+        // A hook must never be the reason the player cannot size its canvas.
+        return originalRatio();
+      }
+    };
+    context.getEffectiveDevicePixelRatio = wrapped;
+    context.__bloxResolutionHooked = true;
+    state.engine = true;
+    report();
+    if (state.scale !== 1) resizeBuffer();
+    return true;
+  }
+
+  window.__bloxSetResolution = (value) => {
+    if (value === "auto" || value == null) {
+      state.pinned = false;
+      state.scale = 1;
+      try {
+        localStorage.removeItem(STORE);
+      } catch {}
+    } else {
+      state.pinned = true;
+      state.scale = clamp(Number(value));
+      try {
+        localStorage.setItem(STORE, String(state.scale));
+      } catch {}
+    }
+    report();
+    resizeBuffer();
+    return state.scale;
+  };
+
+  const poll = setInterval(install, 1000);
+  setTimeout(() => clearInterval(poll), 30 * 60 * 1000);
+
+  function rendering() {
+    const overlay = document.getElementById("loading-overlay");
+    return document.visibilityState === "visible" && (!overlay || overlay.hidden);
+  }
+
   let since = 0;
   let frames = 0;
   const recent = [];
@@ -123,9 +164,7 @@
     requestAnimationFrame(tick);
     if (state.pinned) return;
     const canvas = document.getElementById("canvas");
-    const running =
-      canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0 && document.visibilityState === "visible";
-    if (!running) {
+    if (!canvas || canvas.clientWidth === 0 || canvas.clientHeight === 0 || !rendering()) {
       since = 0;
       frames = 0;
       recent.length = 0;
@@ -138,7 +177,7 @@
     }
     frames += 1;
     const elapsed = now - since;
-    if (elapsed < 2000) return;
+    if (elapsed < WINDOW_MS) return;
     const fps = Math.round((frames * 1000) / elapsed);
     since = now;
     frames = 0;
@@ -149,21 +188,12 @@
     if (next.scale !== state.scale) {
       state.scale = next.scale;
       if (next.raised) lastRaise = now;
-      apply();
+      report();
+      resizeBuffer();
     }
   }
 
-  window.addEventListener("resize", () => {
-    // The engine re-sizes itself; this only keeps the reported numbers honest.
-    const canvas = document.getElementById("canvas");
-    if (canvas) {
-      state.width = canvas.width;
-      state.height = canvas.height;
-    }
-    publish();
-  });
-
   requestAnimationFrame(tick);
   install();
-  publish();
+  report();
 })();
