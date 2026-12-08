@@ -101,11 +101,12 @@ it. A deliberately wrong account there comes back as Roblox's own "Incorrect use
 so the request really reaches Roblox and its reply really comes back. The cookie field under the
 prompt is a fallback, not a step.
 
-Two limits remain. Accounts that Roblox answers with a two-step code or a CAPTCHA cannot finish:
-the prompt tells them to use the proxy browser, and `/proxy/` does not load — the login page pulls
-~120 scripts, they arrive through the relay as 500s (`tls handshake eof`), and
-`#react-login-web-app` stays empty. And joining an experience has not been confirmed end to end on
-this host; the VPS path above is the one known to play.
+Two limits remain. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
+scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
+stays empty. The prompt tells an account that Roblox answers with a two-step code or a CAPTCHA to
+finish in that proxy browser, but the control it names ("Sign in with Roblox") is hidden in the
+client's own markup (`display: none`), so on this host such an account has no way in at all. And
+joining an experience has not been confirmed end to end; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
