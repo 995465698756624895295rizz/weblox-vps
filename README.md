@@ -195,9 +195,9 @@ was not repeated over a tunnel address.
 ## Cloak
 On a shared or monitored machine the tab can read as schoolwork. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>
 to open the small panel and pick what the tab looks like — Classes, Google Docs, Google Drive, a study
-guide — or type a custom title. The choice is stored per browser profile, held for as long as it is
-on (the page renames itself tonight only if it starts doing so), and switching back to Roblox puts the
-page's own title back.
+guide — or type a custom title. The choice is stored per browser profile and held for as long as it is
+on. Nothing in the launcher renames the tab today; if a later version does, the disguise survives it.
+Switching back to Roblox puts the page's own title back, whichever preset was on before.
 
 The panic key (default <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, switchable to <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>,
 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) opens a biology study guide over the page and

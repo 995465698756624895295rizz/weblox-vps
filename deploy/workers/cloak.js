@@ -6,11 +6,12 @@
 // runs on both the launcher page and the engine page, because both are index.html.
 //
 // Ctrl+Alt+C opens the settings. The disguise rewrites the tab title and icon and keeps
-// them applied while it is on. The panic key opens a real modal <dialog>: the game sheet
-// is itself `:modal`, so a plain overlay would sit underneath it and the tab would keep
-// showing the game the moment it mattered. A modal dialog lives in the top layer above
-// that sheet, and it makes the rest of the page inert, so Tab cannot reach the launcher
-// behind it and a screen reader does not read it.
+// them applied while it is on.
+//
+// Both the panel and the panic page are real modal <dialog>s. The game sheet is itself
+// `:modal`, so anything at a z-index — an overlay or a floating panel — sits underneath
+// it in the top layer and disappears exactly when it matters. A modal dialog stacks
+// above it, makes the rest of the page inert, and keeps Tab and screen readers inside.
 //
 // This changes what the tab says. It does not change what the network sees, and it is
 // not a filter bypass: the page still has to load and the address bar still names the
@@ -43,31 +44,34 @@
 
   const DEFAULTS = { preset: "none", panic: "ctrl+shift+x", customTitle: "" };
 
+  // Every selector is scoped to its own dialog: these rules are global once injected, and
+  // an unscoped `#cloak-panic` once turned an unrelated form control into a full-screen box.
   const STYLE = `
-    #cloak-panic { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+    dialog#cloak-panic { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
       margin: 0; padding: 0; border: 0; overflow: auto; background: #f8f9fa; color: #202124;
       font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
-    #cloak-panic::backdrop { background: #f8f9fa; }
-    #cloak-panic .sheet { max-width: 720px; margin: 0 auto; padding: 64px 40px 120px; background: #fff;
+    dialog#cloak-panic::backdrop { background: #f8f9fa; }
+    dialog#cloak-panic .sheet { max-width: 720px; margin: 0 auto; padding: 64px 40px 120px; background: #fff;
       min-height: 100vh; box-shadow: 0 1px 3px rgba(60,64,67,.18); }
-    #cloak-panic h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; cursor: default; }
-    #cloak-panic .sub { margin: 0 0 28px; color: #5f6368; font-size: 13px; }
-    #cloak-panic h2 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
-    #cloak-panic p { margin: 0 0 12px; }
-    #cloak-panic li { margin: 0 0 6px 20px; }
-    #cloak-panel { position: fixed; z-index: 2147483646; right: 16px; bottom: 16px; width: min(320px, calc(100vw - 32px));
-      padding: 16px; border-radius: 12px; background: #fff; color: #202124; border: 1px solid #dadce0;
-      box-shadow: 0 12px 32px rgba(0,0,0,.22); font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
-    #cloak-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-    #cloak-panel p.note { margin: 0 0 14px; color: #5f6368; font-size: 11px; }
-    #cloak-panel label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600; font-size: 12px; }
-    #cloak-panel select, #cloak-panel input { width: 100%; padding: 7px 9px; border: 1px solid #dadce0; border-radius: 8px;
-      background: #fff; color: inherit; font: inherit; }
-    #cloak-panel .row { display: flex; gap: 8px; margin-top: 4px; }
-    #cloak-panel button { flex: 1; padding: 8px 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff;
+    dialog#cloak-panic h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; }
+    dialog#cloak-panic .sub { margin: 0 0 28px; color: #5f6368; font-size: 13px; }
+    dialog#cloak-panic h2 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
+    dialog#cloak-panic p { margin: 0 0 12px; }
+    dialog#cloak-panic li { margin: 0 0 6px 20px; }
+    dialog#cloak-panel { position: fixed; inset: auto 16px 16px auto; margin: 0; padding: 16px; border: 1px solid #dadce0;
+      max-width: none; max-height: none; width: min(320px, calc(100vw - 32px)); border-radius: 12px; background: #fff;
+      color: #202124; box-shadow: 0 12px 32px rgba(0,0,0,.22); font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
+    dialog#cloak-panel::backdrop { background: rgba(0,0,0,.12); }
+    dialog#cloak-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+    dialog#cloak-panel p.note { margin: 0 0 14px; color: #5f6368; font-size: 11px; }
+    dialog#cloak-panel label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600; font-size: 12px; }
+    dialog#cloak-panel select, dialog#cloak-panel input { width: 100%; padding: 7px 9px; border: 1px solid #dadce0;
+      border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+    dialog#cloak-panel .row { display: flex; gap: 8px; margin-top: 4px; }
+    dialog#cloak-panel button { flex: 1; padding: 8px 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff;
       font: inherit; font-weight: 600; cursor: pointer; }
-    #cloak-panel button.secondary { background: #e8eaed; color: #202124; }
-    #cloak-panel kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
+    dialog#cloak-panel button.secondary { background: #e8eaed; color: #202124; }
+    dialog#cloak-panel kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
       background: #f8f9fa; font: 11px ui-monospace, monospace; }`;
 
   const GUIDE = `
@@ -114,8 +118,11 @@
   let settings = read();
   let icon = document.querySelector('link[rel~="icon"]');
   const originalIcon = icon ? icon.getAttribute("href") : null;
-  // The title the page itself wants, so turning the cloak off can put it back.
+  // Two separate facts, and only one owner each: the title the page wants, and the title
+  // this script last wrote. Sharing them made a preset switch look like the page renaming
+  // the tab, so "off" restored the previous disguise.
   let appTitle = document.title;
+  let ourTitle = null;
   let panicPage = null;
   let panel = null;
   let lastEscape = 0;
@@ -147,15 +154,15 @@
     if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
   }
 
-  // Only ever touches the tab while a disguise is on. Restoring is a one-off when the
-  // cloak is switched off; doing it on every pass pinned the title for good.
   function apply() {
     queued = false;
     const wanted = disguise();
     if (!wanted) return;
     if (document.title !== wanted.title) {
-      appTitle = document.title || appTitle;
+      // Anything that is not this script's own last write came from the page.
+      if (document.title && document.title !== ourTitle) appTitle = document.title;
       document.title = wanted.title;
+      ourTitle = wanted.title;
     }
     applyIcon(wanted.icon);
   }
@@ -163,6 +170,7 @@
   function restore() {
     if (appTitle && document.title !== appTitle) document.title = appTitle;
     if (icon && originalIcon) icon.setAttribute("href", originalIcon);
+    ourTitle = null;
   }
 
   function schedule() {
@@ -171,15 +179,20 @@
     queueMicrotask(apply);
   }
 
-  // Nothing in the launcher or the engine renames the tab today, but a disguise that a
-  // future version can overwrite is not a disguise, and the observer costs nothing.
+  // Nothing in the launcher or the engine renames the tab today, but a disguise a future
+  // version can overwrite is not a disguise, and the observer costs nothing.
   new MutationObserver(schedule).observe(document.documentElement, {
     subtree: true,
     childList: true,
     characterData: true,
   });
 
-  // ---- panic page -----------------------------------------------------------
+  // ---- dialogs --------------------------------------------------------------
+
+  function closeDialog(dialog) {
+    if (dialog?.open) dialog.close();
+    dialog?.remove();
+  }
 
   function panicNode() {
     if (panicPage) return panicPage;
@@ -189,13 +202,12 @@
     panicPage.setAttribute("aria-label", "Study guide");
     panicPage.innerHTML = GUIDE;
     document.body.append(panicPage);
-    // Escape must not reveal the page, and a forgotten key needs a way out that a
-    // teacher would not recognise as one.
+    // Escape must not reveal the page, and a forgotten key needs a way out that a teacher
+    // would not recognise as one.
     panicPage.addEventListener("cancel", (event) => event.preventDefault());
-    const heading = panicPage.querySelector("h1");
     let taps = 0;
     let since = 0;
-    heading.addEventListener("click", () => {
+    panicPage.querySelector("h1").addEventListener("click", () => {
       const now = Date.now();
       taps = now - since < 700 ? taps + 1 : 1;
       since = now;
@@ -216,18 +228,19 @@
     if (panicPage?.open) panicPage.close();
   }
 
-  // ---- settings panel -------------------------------------------------------
-
   function closePanel() {
-    panel?.remove();
+    if (!panel) return;
+    const node = panel;
     panel = null;
+    closeDialog(node);
   }
 
   function openPanel() {
     if (panel) return closePanel();
     ensureStyle();
-    panel = document.createElement("div");
+    panel = document.createElement("dialog");
     panel.id = "cloak-panel";
+    panel.setAttribute("aria-label", "Tab cloak settings");
     panel.innerHTML = `
       <h2>Tab cloak</h2>
       <p class="note">Disguises this tab. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens and closes this panel.</p>
@@ -240,7 +253,7 @@
         <input id="cloak-title" placeholder="Leave empty to use the preset" />
       </label>
       <label>Panic key
-        <select id="cloak-panic">
+        <select id="cloak-panic-key">
           ${Object.entries(PANIC_KEYS).map(([id, key]) => `<option value="${id}">${key.label}</option>`).join("")}
         </select>
       </label>
@@ -249,14 +262,29 @@
         <button id="cloak-close" class="secondary" type="button">Close</button>
       </div>`;
     document.body.append(panel);
+    panel.showModal();
 
     const preset = panel.querySelector("#cloak-preset");
     const title = panel.querySelector("#cloak-title");
-    const panic = panel.querySelector("#cloak-panic");
+    const panic = panel.querySelector("#cloak-panic-key");
     preset.value = settings.preset in PRESETS ? settings.preset : "none";
     title.value = settings.customTitle || "";
     panic.value = settings.panic in PANIC_KEYS ? settings.panic : DEFAULTS.panic;
 
+    // Escape closes the panel; without this the element would stay closed but remembered,
+    // and the next Ctrl+Alt+C would only clear it.
+    panel.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closePanel();
+    });
+    // A click on the backdrop lands on the dialog itself, outside its box.
+    panel.addEventListener("click", (event) => {
+      const box = panel.getBoundingClientRect();
+      const outside =
+        event.target === panel &&
+        (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+      if (outside) closePanel();
+    });
     panel.querySelector("#cloak-save").addEventListener("click", () => {
       const wasOn = Boolean(disguise());
       settings = { ...settings, preset: preset.value, customTitle: title.value.trim(), panic: panic.value };
@@ -284,6 +312,7 @@
     "keydown",
     (event) => {
       if (matches(SETTINGS_COMBO, event)) {
+        // The combo also has to work while a game sheet is modal, when the page is inert.
         event.preventDefault();
         return openPanel();
       }
