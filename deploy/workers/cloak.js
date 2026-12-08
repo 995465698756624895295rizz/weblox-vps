@@ -168,10 +168,18 @@
         <p>Answer these in your notebook before Friday. The unit test covers chapters 3 and 4.</p>
       </div>`;
 
+  // Anything stored is taken only if the screen can show it: an id from an older build, or a
+  // hand-edited string, falls back to the default instead of leaving storage disagreeing with
+  // the checked tile.
   const read = () => {
     try {
       const stored = JSON.parse(localStorage.getItem(STORE) || "{}");
-      return { ...DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
+      const source = stored && typeof stored === "object" ? stored : {};
+      return {
+        preset: PRESETS[source.preset] ? source.preset : DEFAULTS.preset,
+        panic: PANIC_KEYS[source.panic] ? source.panic : DEFAULTS.panic,
+        customTitle: typeof source.customTitle === "string" ? source.customTitle : "",
+      };
     } catch {
       return { ...DEFAULTS };
     }
@@ -183,6 +191,8 @@
   };
 
   let settings = read();
+  // Persist the normalized copy so storage never keeps an id the screen cannot show.
+  write(settings);
   let icon = document.querySelector('link[rel~="icon"]');
   const originalIcon = icon ? icon.getAttribute("href") : null;
   // Read once, never overwritten: nothing in the launcher or the engine renames the tab
@@ -210,7 +220,10 @@
   }
 
   function disguise() {
-    if (settings.customTitle) return { title: settings.customTitle, icon: presetOf(settings.preset).icon || DOC_ICON };
+    // The field keeps what was typed, trailing space and all; only the title that reaches the
+    // tab is trimmed.
+    const title = settings.customTitle.trim();
+    if (title) return { title, icon: presetOf(settings.preset).icon || DOC_ICON };
     const preset = presetOf(settings.preset);
     return preset.title ? { title: preset.title, icon: preset.icon } : null;
   }
@@ -253,12 +266,15 @@
 
   // ---- the settings screen --------------------------------------------------
 
-  function tile(id, name, note, swatch, checked = false) {
+  // One tile for all three groups: presets and panic keys differ only in name and icon, and
+  // the custom tile is this plus a field. The checked state is derived in paint(), so every
+  // tile is written the same way and cannot drift from it.
+  function radioTile({ group, id, name, note = "", swatch, checked = false, extra = "" }) {
     return `
-      <label class="ck-tile">
-        <input type="radio" name="ck-preset" value="${id}"${checked ? " checked" : ""}>
+      <label class="ck-tile${extra ? " ck-tile-custom" : ""}">
+        <input type="radio" name="${group}" value="${id}"${checked ? " checked" : ""}>
         <span class="ck-swatch">${swatch}</span>
-        <span class="ck-text"><b>${name}</b><small>${note}</small></span>
+        <span class="ck-text"><b>${name}</b>${note ? `<small title="${note}">${note}</small>` : ""}${extra}</span>
         <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
       </label>`;
   }
@@ -286,30 +302,26 @@
               <span class="ck-state" id="ck-state" role="status"></span>
             </div>
             <div class="ck-tiles" role="radiogroup" aria-label="Disguise">
-              ${Object.entries(PRESETS).map(([id, preset]) => tile(id, preset.label, preset.note, presetSwatch(id), id === "none")).join("")}
-              <label class="ck-tile ck-tile-custom">
-                <input type="radio" name="ck-preset" value="custom">
-                <span class="ck-swatch"><i class="fa-solid fa-pen" aria-hidden="true"></i></span>
-                <span class="ck-text"><b>Custom title</b>
-                  <input id="ck-custom" type="text" maxlength="64" placeholder="Type the title to show" autocomplete="off" spellcheck="false" aria-label="Custom tab title">
-                </span>
-                <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
-              </label>
+              ${Object.entries(PRESETS)
+                .map(([id, preset]) =>
+                  radioTile({ group: "ck-preset", id, name: preset.label, note: preset.note, swatch: presetSwatch(id), checked: id === "none" }),
+                )
+                .join("")}
+              ${radioTile({
+                group: "ck-preset",
+                id: "custom",
+                name: "Custom title",
+                swatch: '<i class="fa-solid fa-pen" aria-hidden="true"></i>',
+                extra:
+                  '<input id="ck-custom" type="text" maxlength="64" placeholder="Type the title to show" autocomplete="off" spellcheck="false" aria-label="Custom tab title">',
+              })}
             </div>
           </section>
           <section>
             <h2>Panic key</h2>
             <div class="ck-tiles ck-keys" role="radiogroup" aria-label="Panic key">
               ${Object.entries(PANIC_KEYS)
-                .map(
-                  ([id, key]) => `
-                <label class="ck-tile">
-                  <input type="radio" name="ck-panic" value="${id}">
-                  <span class="ck-swatch"><i class="fa-solid fa-keyboard" aria-hidden="true"></i></span>
-                  <span class="ck-text"><b>${key.label}</b></span>
-                  <i class="fa-solid fa-check ck-check" aria-hidden="true"></i>
-                </label>`,
-                )
+                .map(([id, key]) => radioTile({ group: "ck-panic", id, name: key.label, swatch: '<i class="fa-solid fa-keyboard" aria-hidden="true"></i>' }))
                 .join("")}
             </div>
             <div class="ck-after">
@@ -337,7 +349,7 @@
     const on = Boolean(disguise());
     state.textContent = on ? "Disguised" : "Off";
     state.classList.toggle("on", on);
-    const chosen = settings.customTitle ? "custom" : PRESETS[settings.preset] && settings.preset !== "none" ? settings.preset : "none";
+    const chosen = settings.customTitle.trim() ? "custom" : PRESETS[settings.preset] && settings.preset !== "none" ? settings.preset : "none";
     for (const radio of ui.querySelectorAll('input[name="ck-preset"]')) radio.checked = radio.value === chosen;
     const custom = ui.querySelector("#ck-custom");
     // Never rewrite the field while it has focus: the stored title is trimmed, so writing it
@@ -400,7 +412,7 @@
         if (radio.value === "custom") {
           // Nothing to apply until there is a title; repaint now so the tile does not sit
           // checked while the tab still shows the previous choice.
-          if (!settings.customTitle) paint();
+          if (!settings.customTitle.trim()) paint();
           self.querySelector("#ck-custom").focus();
           return;
         }
@@ -409,7 +421,7 @@
       });
     }
     self.querySelector("#ck-custom").addEventListener("input", (event) => {
-      settings = { ...settings, customTitle: event.target.value.trim() };
+      settings = { ...settings, customTitle: event.target.value };
       commit();
     });
     for (const radio of self.querySelectorAll('input[name="ck-panic"]')) {
@@ -441,7 +453,13 @@
       if (account) account.setAttribute("aria-expanded", "false");
       openUi();
     });
+    // The cloak and the theme both describe this browser, not the account, so they get their
+    // own heading inside the menu the launcher already has.
+    const group = document.createElement("p");
+    group.className = "account-menu-title cloak-group";
+    group.textContent = "This browser";
     const theme = menu.querySelector(".theme-picker");
+    menu.insertBefore(group, theme || null);
     menu.insertBefore(entry, theme || null);
   }
 

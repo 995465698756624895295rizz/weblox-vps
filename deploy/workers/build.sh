@@ -61,6 +61,8 @@ grep -q 'nextPageToken' webblox/host.js \
 	|| die "search does not walk the next page — host.js changed upstream?"
 grep -q 'searchGames(query, 120)' webblox/host.js \
 	|| die "the search result limit did not apply"
+grep -q '<title>Roblox</title>' webblox/index.html \
+	|| die "the page title is still the fork's generic one — index.html changed upstream?"
 grep -q 'src="cloak.js"' webblox/index.html \
 	|| die "the cloak script is not loaded — index.html changed upstream?"
 test -s webblox/cloak.js \
