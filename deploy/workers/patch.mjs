@@ -77,9 +77,9 @@ edit(
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
   `const CHALLENGE_CAPTCHA =
-  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one; use the self-hosted server instead.";
+  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one. Paste a .ROBLOSECURITY cookie from roblox.com below, or use the self-hosted server.";
 const CHALLENGE_TWO_STEP =
-  "This account has 2-step verification, and this mirror cannot show the code prompt, so the sign-in cannot finish here; use the self-hosted server instead.";
+  "This account has 2-step verification, and this mirror cannot show the code prompt. Paste a .ROBLOSECURITY cookie from roblox.com below, or use the self-hosted server.";
 const CHALLENGE_HELP = {
   captcha: CHALLENGE_CAPTCHA,
   captchav2: CHALLENGE_CAPTCHA,
@@ -93,6 +93,24 @@ edit(
   'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
   'return CHALLENGE_HELP[type] ?? "Roblox wants an extra check this mirror cannot show, so the sign-in cannot finish here; use the self-hosted server instead.";',
   "Roblox wants an extra check this mirror cannot show",
+);
+
+// The engine asks for a 2 GiB shared WebAssembly memory before it renders a
+// frame. Desktop Chrome and Firefox grant it; some embedded Chromium builds cap
+// a single memory at 1 GiB, and the engine's own failure is an unhelpful "Unable
+// to start Roblox". Name the browser problem while there is still a message.
+edit(
+  "webblox/host.js",
+  `  say("Starting…");`,
+  `  say("Starting…");
+  try {
+    new WebAssembly.Memory({ initial: 32768, maximum: 32768, shared: true });
+  } catch {
+    throw new Error(
+      "This browser cannot give Roblox the 2 GiB of WebAssembly memory its client needs, so the game cannot start here. Open this mirror in Chrome or Edge.",
+    );
+  }`,
+  "2 GiB of WebAssembly memory",
 );
 
 // The prompt offered a proxy browser the page does not have, and a proxy sign-in that
