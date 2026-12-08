@@ -286,4 +286,16 @@ if (!css.includes(LOOK_MARKER)) {
   applied++;
 }
 
+// The tab cloak and its panic key ship as their own file the page loads first, so it can
+// hold the tab title from the start and nothing in the fork has to know it exists beyond
+// the one script tag.
+copyFileSync(fileURLToPath(new URL("./cloak.js", import.meta.url)), `${work}/webblox/cloak.js`);
+applied++;
+edit(
+  "webblox/index.html",
+  '<script type="module" src="host.js"></script>',
+  '<script src="cloak.js"></script>\n  <script type="module" src="host.js"></script>',
+  'src="cloak.js"',
+);
+
 console.log(`[patch] applied ${applied} edit(s)`);

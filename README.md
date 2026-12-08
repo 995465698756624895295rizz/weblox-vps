@@ -192,6 +192,22 @@ was not repeated over a tunnel address.
 
 ---
 
+## Cloak
+On a shared or monitored machine the tab can read as schoolwork. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>
+to open the small panel and pick what the tab looks like — Classes, Google Docs, Google Drive, a study
+guide — or type a custom title. The choice is stored per browser profile and re-applied whenever the
+launcher or the engine rewrites the title (opening a place renames the tab to the game).
+
+The panic key (default <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, switchable to <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>,
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) covers the page with a biology study guide
+and takes it away again on the same key. The launcher keeps running underneath: the panic page is a
+screen, not a pause, so a running game still plays audio and its timers still advance.
+
+It changes what the tab says, not what the network sees. The page still has to load, and the address
+bar still shows the host, so it is a convenience for a shared screen rather than a filter bypass. The
+script is `deploy/workers/cloak.js`; `patch.mjs` copies it into the build and adds one `<script>` tag
+before the launcher, so `host.js` itself is untouched.
+
 ## On a school Chromebook
 
 The page is an ordinary HTTPS site that sends the two isolation headers, so ChromeOS's browser is
