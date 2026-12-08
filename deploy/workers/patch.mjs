@@ -199,22 +199,24 @@ edit(
   if (!res.ok) throw new Error(\`flags: HTTP \${res.status}\`);
   const flags = (await res.json()) as { applicationSettings?: Record<string, unknown> };
   if (!flags.applicationSettings) throw new Error("flags response has no applicationSettings");
-  const applicationSettings = {
-    ...flags.applicationSettings,
-    [DEFAULT_GRAPHICS_QUALITY_FLAG]: "1",
-  };
-  // The tag is the snapshot, not the version: these settings change within a client version,
-  // and a version tag would hide a kill switch or an A/B bucket for its whole lifetime while
-  // the pinnedAt stamp claimed the snapshot was fresh.
-  const flagsTag = \`"\${upload}-\${fingerprint(JSON.stringify(applicationSettings))}"\`;
+  const body = JSON.stringify({
+    engine: upload,
+    applicationSettings: {
+      ...flags.applicationSettings,
+      [DEFAULT_GRAPHICS_QUALITY_FLAG]: "1",
+    },
+  });
+  // The tag is the exact body, not the version: these settings change within a client version
+  // (kill switches, A/B buckets), so a version tag would freeze them for its whole lifetime.
+  // A timestamp used to sit in the body, which made the tag describe bytes it did not match.
+  const flagsTag = \`"\${upload}-\${fingerprint(body)}"\`;
   const unchanged = notModified(request, flagsTag);
   if (unchanged) return unchanged;
-  return new Response(
-    JSON.stringify({ engine: upload, pinnedAt: new Date().toISOString(), applicationSettings }),
-    { headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag }) },
-  );
+  return new Response(body, {
+    headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag }),
+  });
 }`,
-  "fingerprint(JSON.stringify(applicationSettings))",
+  "fingerprint(body)",
 );
 
 // A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:

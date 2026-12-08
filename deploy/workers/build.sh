@@ -70,8 +70,10 @@ grep -q 'etag: tag,' src/engine.ts \
 	|| die "the engine response still carries the upstream ETag — the header edit was skipped"
 grep -q 'etag: flagsTag' src/engine.ts \
 	|| die "the flags response carries no ETag — the header edit was skipped"
-grep -q 'fingerprint(JSON.stringify(applicationSettings))' src/engine.ts \
-	|| die "the flags tag is not the snapshot — a version tag would freeze live settings"
+grep -q 'fingerprint(body)' src/engine.ts \
+	|| die "the flags tag is not the body — a version tag would freeze live settings"
+! grep -q 'pinnedAt' src/engine.ts \
+	|| die "a timestamp is back in the flags body, so its tag cannot describe the bytes"
 grep -q 'size=${size}' webblox/host.js \
 	|| die "the feed thumbnail size did not apply — host.js changed upstream?"
 grep -q 'gameThumbs(\[dialogUniverse\]' webblox/host.js \
