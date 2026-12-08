@@ -41,6 +41,14 @@ grep -q 'static.cloudflareinsights.com' webblox/sw.js \
 	|| die "beacon patch did not apply — sw.js changed upstream?"
 grep -q 'cdnfetch' src/worker.ts \
 	|| die "cdn route did not apply — worker.ts changed upstream?"
+# The launcher is meant to be light whatever the OS theme is; the strip above is the
+# only thing that makes it so, and it fails silently if the media query is renamed.
+! grep -q 'prefers-color-scheme' webblox/host.css \
+	|| die "the dark palette survived the strip — host.css changed upstream?"
+grep -q 'roblox look + small screens' webblox/host.css \
+	|| die "the look layer did not apply — host.css changed upstream?"
+grep -q 'publicTrendingRows' webblox/host.js \
+	|| die "the three-row home did not apply — host.js changed upstream?"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every

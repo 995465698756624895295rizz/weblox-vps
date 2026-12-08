@@ -231,14 +231,29 @@ let css = readFileSync(cssFile, "utf8");
 // (the dark roblox.com page is the signed-out marketing one), so the block is removed
 // rather than overridden: restating the surfaces by hand left dark chips inside the
 // white dialogs it did not name.
-const darkStart = css.indexOf("@media (prefers-color-scheme: dark) {");
-if (darkStart !== -1) {
-  const afterDark = css.indexOf("@media (max-width: 760px)", darkStart);
-  if (afterDark === -1) {
-    console.error("[patch] the dark block no longer ends at the 760px breakpoint");
-    process.exit(66);
+// Delete one top-level @media block by matching its braces, so a block upstream adds
+// after it is not deleted along with it.
+function stripMediaBlock(source, opener) {
+  const start = source.indexOf(opener);
+  if (start === -1) return source;
+  let depth = 0;
+  for (let i = start; i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        const end = source[i + 1] === "\n" ? i + 2 : i + 1;
+        return source.slice(0, start) + source.slice(end);
+      }
+    }
   }
-  css = css.slice(0, darkStart) + css.slice(afterDark);
+  console.error(`[patch] unbalanced braces after ${opener}`);
+  process.exit(66);
+}
+
+const beforeStrip = css;
+css = stripMediaBlock(css, "@media (prefers-color-scheme: dark) {");
+if (css !== beforeStrip) {
   writeFileSync(cssFile, css);
   applied++;
 }
