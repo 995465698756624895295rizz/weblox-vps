@@ -216,10 +216,13 @@ before the launcher, so `host.js` itself is untouched.
 Two things happen without being asked. The engine already draws at the canvas's CSS size times the
 device pixel ratio, so it follows the window, fullscreen and a display-scale change by itself. On top
 of that, `deploy/workers/resolution.js` moves a render scale between 50% and 100% of the display
-resolution, from the frame rate it measures. The thresholds follow the display rather than assuming
-60 Hz: the page measures its own refresh once, treats 75% of it as slow and 95% as fast (45 and 57 on
-a 60 Hz panel), drops 15% when the worst of the last two one-second windows is slow, and climbs 10%
-back after three fast windows, at most once every ten seconds. Sampling starts only once the loading
+resolution, from the frame rate it measures. The thresholds are 45 and 57 fps, capped down for a panel
+that cannot reach them: the page measures its own refresh from the median gap between frames (a 30 Hz
+panel measures 30, so its thresholds become 23 and 29) and keeps the measurement, because the game
+page is a new document that would otherwise measure the game it is judging. The cap is what keeps a
+healthy 60 fps on a 120 Hz panel from counting as slow. It drops 15% when the worst of the last two
+one-second windows is slow, and climbs 10% back after three fast windows, at most once every ten
+seconds. Sampling starts only once the loading
 overlay is gone, so the 100 MB engine load does not look like a machine that cannot keep up, and a
 backgrounded tab is ignored entirely. Nothing runs on the launcher itself beyond one timer until the
 player exists.
