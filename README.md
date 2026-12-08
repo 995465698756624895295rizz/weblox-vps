@@ -117,10 +117,7 @@ scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#reac
 stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame: a
 browser that cannot grant it ends at "Unable to start Roblox". The page does not reserve that
 memory itself to test for it: a reservation outlives the object, so a test can be what makes the
-engine's own allocation fail. Nothing stands between a visit and the engine's attempt. Joining an
-experience completes through the local runner; through this origin it has not been tried with a
-pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above is the one known
-to play from a datacenter.
+engine's own allocation fail. Nothing stands between a visit and the engine's attempt. Joining an experience completes through the local runner; through this origin it has not been tried with a pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above, or the quick tunnel under “Run it on this machine”, is how a public address gets a relay that leaves from an ordinary connection; this origin's relay leaves from Cloudflare's, and that is the difference.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
@@ -150,6 +147,32 @@ reached its server, ran its loading steps through `House` to `Done`, removed its
 kept running (ticks and 500 ms heartbeats a minute later). One earlier attempt lost its D3D12 device
 with `E_OUTOFMEMORY` and froze that tab; reload if a tab does that, and prefer a browser with
 hardware acceleration when one is available.
+
+### A public address for it
+
+A quick tunnel puts that same page behind an HTTPS address reachable from anywhere, while the relay
+keeps leaving from this machine — so the password sign-in that Cloudflare's own addresses cannot
+finish still works there:
+
+```bash
+bun deploy/local/run.mjs      # the mirror, on 127.0.0.1:8791
+bun deploy/local/tunnel.mjs   # prints https://<words>.trycloudflare.com/blox/
+```
+
+`tunnel.mjs` runs the cloudflared in `bin/` (or `$CLOUDFLARED`, then `PATH`), opens a quick tunnel to
+the mirror, waits until Cloudflare's edge answers 200, prints the page and `?placeId=` links, and
+ends only when you stop it; Ctrl-C there closes the tunnel, not the mirror. The binary is
+gitignored — delete `bin/` to reclaim the space.
+
+A quick tunnel is not reserved: every run prints a new address. It is unlisted rather than private,
+so anyone who has the address gets a client page and can sign in through this machine — the warning
+about open instances applies to it exactly as it does to a VPS.
+
+Measured over one of these addresses: the launcher rendered Roblox's live Top Trending list through
+the relay, `/wisp/` upgraded with 101, the 104 MB engine streamed in 21 s (~5 MB/s), and a
+deliberately wrong password came back as “Incorrect username or password” rather than a CAPTCHA —
+the answer the local origin gets and the one Cloudflare's own addresses do not. The signed-in join
+was not repeated over a tunnel address.
 
 ---
 
@@ -266,6 +289,7 @@ deploy/
   tunnel-setup.sh             # Cloudflare Tunnel: config, DNS, service
   lib.sh                      # shared helpers for the three scripts
   local/run.mjs               # serve the built page with a relay on this machine
+  local/tunnel.mjs            # put that page behind a public HTTPS address
   weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress

@@ -8,6 +8,9 @@ deploy/cloudflared/*.json
 *.pem
 *.key
 
+# Local tool binaries (deploy/local/tunnel.mjs downloads cloudflared here)
+bin/
+
 # Node/Bun
 node_modules/
 bun.lockb
