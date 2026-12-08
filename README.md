@@ -195,12 +195,16 @@ was not repeated over a tunnel address.
 ## Cloak
 On a shared or monitored machine the tab can read as schoolwork. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>
 to open the small panel and pick what the tab looks like — Classes, Google Docs, Google Drive, a study
-guide — or type a custom title. The choice is stored per browser profile and re-applied whenever the
-launcher or the engine rewrites the title (opening a place renames the tab to the game).
+guide — or type a custom title. The choice is stored per browser profile, held for as long as it is
+on (the page renames itself tonight only if it starts doing so), and switching back to Roblox puts the
+page's own title back.
 
 The panic key (default <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, switchable to <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>,
-<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) covers the page with a biology study guide
-and takes it away again on the same key. The launcher keeps running underneath: the panic page is a
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> or a double <kbd>Esc</kbd>) opens a biology study guide over the page and
+takes it away again on the same key. It is a modal dialog, not a painted panel: the game sheet is modal
+too, so an ordinary overlay would sit underneath it and leave the game visible at the moment the key
+mattered. <kbd>Esc</kbd> does not dismiss it — that would reveal the page — and three quick clicks on the
+guide's title close it if the key is forgotten. The launcher keeps running behind it: the guide is a
 screen, not a pause, so a running game still plays audio and its timers still advance.
 
 It changes what the tab says, not what the network sees. The page still has to load, and the address

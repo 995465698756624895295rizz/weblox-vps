@@ -5,13 +5,16 @@
 // build copies and index.html loads first cannot be broken by a fork update. It also
 // runs on both the launcher page and the engine page, because both are index.html.
 //
-// Ctrl+Alt+C opens the settings. The disguise rewrites the tab title and icon, and
-// re-applies them whenever the page changes them (joining a game sets the tab to the
-// game's name). The panic key replaces the page with a school-style document and
-// removes it again on the same key.
+// Ctrl+Alt+C opens the settings. The disguise rewrites the tab title and icon and keeps
+// them applied while it is on. The panic key opens a real modal <dialog>: the game sheet
+// is itself `:modal`, so a plain overlay would sit underneath it and the tab would keep
+// showing the game the moment it mattered. A modal dialog lives in the top layer above
+// that sheet, and it makes the rest of the page inert, so Tab cannot reach the launcher
+// behind it and a screen reader does not read it.
 //
 // This changes what the tab says. It does not change what the network sees, and it is
-// not a filter bypass: the page still has to load.
+// not a filter bypass: the page still has to load and the address bar still names the
+// host.
 (() => {
   const STORE = "blox.cloak";
   const SETTINGS_COMBO = { key: "c", ctrl: true, alt: true, shift: false };
@@ -38,98 +41,36 @@
     esc: { label: "Esc twice", esc: true },
   };
 
-  const DEFAULTS = { preset: "none", panic: "ctrl+shift+x", customTitle: "", panicPage: "guide" };
+  const DEFAULTS = { preset: "none", panic: "ctrl+shift+x", customTitle: "" };
 
-  const read = () => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(STORE) || "{}");
-      return { ...DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
-    } catch {
-      return { ...DEFAULTS };
-    }
-  };
-  const write = (next) => {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(next));
-    } catch {}
-  };
+  const STYLE = `
+    #cloak-panic { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+      margin: 0; padding: 0; border: 0; overflow: auto; background: #f8f9fa; color: #202124;
+      font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
+    #cloak-panic::backdrop { background: #f8f9fa; }
+    #cloak-panic .sheet { max-width: 720px; margin: 0 auto; padding: 64px 40px 120px; background: #fff;
+      min-height: 100vh; box-shadow: 0 1px 3px rgba(60,64,67,.18); }
+    #cloak-panic h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; cursor: default; }
+    #cloak-panic .sub { margin: 0 0 28px; color: #5f6368; font-size: 13px; }
+    #cloak-panic h2 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
+    #cloak-panic p { margin: 0 0 12px; }
+    #cloak-panic li { margin: 0 0 6px 20px; }
+    #cloak-panel { position: fixed; z-index: 2147483646; right: 16px; bottom: 16px; width: min(320px, calc(100vw - 32px));
+      padding: 16px; border-radius: 12px; background: #fff; color: #202124; border: 1px solid #dadce0;
+      box-shadow: 0 12px 32px rgba(0,0,0,.22); font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
+    #cloak-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+    #cloak-panel p.note { margin: 0 0 14px; color: #5f6368; font-size: 11px; }
+    #cloak-panel label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600; font-size: 12px; }
+    #cloak-panel select, #cloak-panel input { width: 100%; padding: 7px 9px; border: 1px solid #dadce0; border-radius: 8px;
+      background: #fff; color: inherit; font: inherit; }
+    #cloak-panel .row { display: flex; gap: 8px; margin-top: 4px; }
+    #cloak-panel button { flex: 1; padding: 8px 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff;
+      font: inherit; font-weight: 600; cursor: pointer; }
+    #cloak-panel button.secondary { background: #e8eaed; color: #202124; }
+    #cloak-panel kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
+      background: #f8f9fa; font: 11px ui-monospace, monospace; }`;
 
-  let settings = read();
-  let icon = document.querySelector('link[rel~="icon"]');
-  const originalIcon = icon ? icon.getAttribute("href") : null;
-  // What the page itself wants the tab to be called. Turning the cloak off has to put
-  // that back, or the tab keeps the disguise until the next reload.
-  let appTitle = document.title;
-  let panicPage = null;
-  let lastEscape = 0;
-  let queued = false;
-
-  // ---- tab disguise ---------------------------------------------------------
-
-  function disguise() {
-    if (settings.customTitle) return { title: settings.customTitle, icon: PRESETS[settings.preset]?.icon || DOC_ICON };
-    const preset = PRESETS[settings.preset] ?? PRESETS.none;
-    return preset.title ? { title: preset.title, icon: preset.icon } : null;
-  }
-
-  function applyIcon(href) {
-    if (!href) return;
-    if (!icon) {
-      icon = document.createElement("link");
-      icon.rel = "icon";
-      document.head.append(icon);
-    }
-    if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
-  }
-
-  function apply() {
-    queued = false;
-    const wanted = disguise();
-    if (!wanted) {
-      if (appTitle && document.title !== appTitle) document.title = appTitle;
-      if (icon && originalIcon) icon.setAttribute("href", originalIcon);
-      return;
-    }
-    if (document.title !== wanted.title) {
-      appTitle = document.title || appTitle;
-      document.title = wanted.title;
-    }
-    applyIcon(wanted.icon);
-  }
-
-  // The launcher and the engine both rewrite the title (loading a place sets it to the
-  // game's name), so this has to be re-applied rather than set once.
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(apply);
-  }
-
-  new MutationObserver(schedule).observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-  });
-  setInterval(apply, 1000);
-
-  // ---- panic page -----------------------------------------------------------
-
-  function panicMarkup() {
-    const page = document.createElement("div");
-    page.id = "cloak-panic";
-    page.setAttribute("role", "document");
-    page.innerHTML = `
-      <style>
-        #cloak-panic { position: fixed; inset: 0; z-index: 2147483647; overflow: auto; background: #f8f9fa; color: #202124;
-          font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
-        #cloak-panic .sheet { max-width: 720px; margin: 0 auto; padding: 64px 40px 120px; background: #fff; min-height: 100vh;
-          box-shadow: 0 1px 3px rgba(60,64,67,.18); }
-        #cloak-panic h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; }
-        #cloak-panic .sub { margin: 0 0 28px; color: #5f6368; font-size: 13px; }
-        #cloak-panic h2 { margin: 26px 0 8px; font-size: 17px; font-weight: 600; }
-        #cloak-panic p { margin: 0 0 12px; }
-        #cloak-panic li { margin: 0 0 6px 20px; }
-      </style>
+  const GUIDE = `
       <div class="sheet">
         <h1>Cell Structure and Function</h1>
         <p class="sub">Biology 1 &middot; Chapter 4 notes &middot; updated this morning</p>
@@ -155,26 +96,127 @@
         </ol>
         <p>Answer these in your notebook before Friday. The unit test covers chapters 3 and 4.</p>
       </div>`;
-    return page;
+
+  const read = () => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORE) || "{}");
+      return { ...DEFAULTS, ...(stored && typeof stored === "object" ? stored : {}) };
+    } catch {
+      return { ...DEFAULTS };
+    }
+  };
+  const write = (next) => {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(next));
+    } catch {}
+  };
+
+  let settings = read();
+  let icon = document.querySelector('link[rel~="icon"]');
+  const originalIcon = icon ? icon.getAttribute("href") : null;
+  // The title the page itself wants, so turning the cloak off can put it back.
+  let appTitle = document.title;
+  let panicPage = null;
+  let panel = null;
+  let lastEscape = 0;
+  let queued = false;
+
+  function ensureStyle() {
+    if (document.getElementById("cloak-style")) return;
+    const style = document.createElement("style");
+    style.id = "cloak-style";
+    style.textContent = STYLE;
+    document.head.append(style);
+  }
+
+  // ---- tab disguise ---------------------------------------------------------
+
+  function disguise() {
+    if (settings.customTitle) return { title: settings.customTitle, icon: PRESETS[settings.preset]?.icon || DOC_ICON };
+    const preset = PRESETS[settings.preset] ?? PRESETS.none;
+    return preset.title ? { title: preset.title, icon: preset.icon } : null;
+  }
+
+  function applyIcon(href) {
+    if (!href) return;
+    if (!icon) {
+      icon = document.createElement("link");
+      icon.rel = "icon";
+      document.head.append(icon);
+    }
+    if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
+  }
+
+  // Only ever touches the tab while a disguise is on. Restoring is a one-off when the
+  // cloak is switched off; doing it on every pass pinned the title for good.
+  function apply() {
+    queued = false;
+    const wanted = disguise();
+    if (!wanted) return;
+    if (document.title !== wanted.title) {
+      appTitle = document.title || appTitle;
+      document.title = wanted.title;
+    }
+    applyIcon(wanted.icon);
+  }
+
+  function restore() {
+    if (appTitle && document.title !== appTitle) document.title = appTitle;
+    if (icon && originalIcon) icon.setAttribute("href", originalIcon);
+  }
+
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(apply);
+  }
+
+  // Nothing in the launcher or the engine renames the tab today, but a disguise that a
+  // future version can overwrite is not a disguise, and the observer costs nothing.
+  new MutationObserver(schedule).observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
+
+  // ---- panic page -----------------------------------------------------------
+
+  function panicNode() {
+    if (panicPage) return panicPage;
+    ensureStyle();
+    panicPage = document.createElement("dialog");
+    panicPage.id = "cloak-panic";
+    panicPage.setAttribute("aria-label", "Study guide");
+    panicPage.innerHTML = GUIDE;
+    document.body.append(panicPage);
+    // Escape must not reveal the page, and a forgotten key needs a way out that a
+    // teacher would not recognise as one.
+    panicPage.addEventListener("cancel", (event) => event.preventDefault());
+    const heading = panicPage.querySelector("h1");
+    let taps = 0;
+    let since = 0;
+    heading.addEventListener("click", () => {
+      const now = Date.now();
+      taps = now - since < 700 ? taps + 1 : 1;
+      since = now;
+      if (taps >= 3) {
+        taps = 0;
+        hidePanic();
+      }
+    });
+    return panicPage;
   }
 
   function showPanic() {
-    if (panicPage) return;
-    panicPage = panicMarkup();
-    document.body.append(panicPage);
-    window.dispatchEvent(new Event("cloak:panic"));
+    const page = panicNode();
+    if (!page.open) page.showModal();
   }
 
   function hidePanic() {
-    if (!panicPage) return;
-    panicPage.remove();
-    panicPage = null;
-    window.dispatchEvent(new Event("cloak:resume"));
+    if (panicPage?.open) panicPage.close();
   }
 
   // ---- settings panel -------------------------------------------------------
-
-  let panel = null;
 
   function closePanel() {
     panel?.remove();
@@ -183,25 +225,10 @@
 
   function openPanel() {
     if (panel) return closePanel();
+    ensureStyle();
     panel = document.createElement("div");
     panel.id = "cloak-panel";
     panel.innerHTML = `
-      <style>
-        #cloak-panel { position: fixed; z-index: 2147483646; right: 16px; bottom: 16px; width: min(320px, calc(100vw - 32px));
-          padding: 16px; border-radius: 12px; background: #fff; color: #202124; border: 1px solid #dadce0;
-          box-shadow: 0 12px 32px rgba(0,0,0,.22); font: 13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
-        #cloak-panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-        #cloak-panel p.note { margin: 0 0 14px; color: #5f6368; font-size: 11px; }
-        #cloak-panel label { display: grid; gap: 5px; margin-bottom: 12px; font-weight: 600; font-size: 12px; }
-        #cloak-panel select, #cloak-panel input { width: 100%; padding: 7px 9px; border: 1px solid #dadce0; border-radius: 8px;
-          background: #fff; color: inherit; font: inherit; }
-        #cloak-panel .row { display: flex; gap: 8px; margin-top: 4px; }
-        #cloak-panel button { flex: 1; padding: 8px 12px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff;
-          font: inherit; font-weight: 600; cursor: pointer; }
-        #cloak-panel button.secondary { background: #e8eaed; color: #202124; }
-        #cloak-panel kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
-          background: #f8f9fa; font: 11px ui-monospace, monospace; }
-      </style>
       <h2>Tab cloak</h2>
       <p class="note">Disguises this tab. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens and closes this panel.</p>
       <label>Tab looks like
@@ -231,9 +258,11 @@
     panic.value = settings.panic in PANIC_KEYS ? settings.panic : DEFAULTS.panic;
 
     panel.querySelector("#cloak-save").addEventListener("click", () => {
+      const wasOn = Boolean(disguise());
       settings = { ...settings, preset: preset.value, customTitle: title.value.trim(), panic: panic.value };
       write(settings);
       apply();
+      if (wasOn && !disguise()) restore();
       closePanel();
     });
     panel.querySelector("#cloak-close").addEventListener("click", closePanel);
@@ -265,7 +294,7 @@
         if (now - lastEscape < 500) {
           lastEscape = 0;
           event.preventDefault();
-          if (panicPage) hidePanic();
+          if (panicPage?.open) hidePanic();
           else showPanic();
         } else {
           lastEscape = now;
@@ -277,17 +306,18 @@
       // thing in the page that must win.
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (panicPage) hidePanic();
+      if (panicPage?.open) hidePanic();
       else showPanic();
     },
     true,
   );
 
-  // A cloak chosen on another page of the same origin arrives here too.
+  // A cloak chosen in another tab of this origin arrives here too.
   window.addEventListener("storage", (event) => {
     if (event.key !== STORE) return;
     settings = read();
-    apply();
+    if (disguise()) apply();
+    else restore();
   });
 
   apply();
