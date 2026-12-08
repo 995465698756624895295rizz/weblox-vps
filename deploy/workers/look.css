@@ -1,7 +1,8 @@
-/* The page mirrors roblox.com's app surface — search, rail, cards — which is light
-   whatever the OS theme is; only roblox.com's signed-out marketing page is dark, and
-   this is not that page. `patch.mjs` removes the fork's dark palette outright, so the
-   rules here are about the brand and about small screens, not about overriding. */
+/* The page mirrors roblox.com's app surface — search, rail, cards — and stays light
+   unless the Appearance row in the account menu is set to Dark or System, which is what
+   the `:root[data-appearance="dark"]` half at the end of this file paints. `patch.mjs`
+   removes the fork's own dark palette, so outside that half the rules here are about the
+   brand and about small screens. */
 
 /* roblox.com's own blue and greys, so the page reads as Roblox rather than as a
    themed copy. The accent the theme picker changes still applies. */
@@ -179,7 +180,9 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] .clear:hover { background: var(--app-hover); }
 /* A card with no thumbnail is a large light rectangle otherwise, and in a session where the
    thumbnails do not load that is the whole feed. */
-:root[data-appearance="dark"] .game .art { background: linear-gradient(135deg, #1a1e26, #232833); }
+:root[data-appearance="dark"] .game .art { background: linear-gradient(135deg, var(--app-raised), var(--app-hover)); }
+/* The balance is green on white at 4.8:1; the same green on the dark page is 4.0:1. */
+:root[data-appearance="dark"] .currency-symbol { color: #3fce83; }
 :root[data-appearance="dark"] .online-friends-empty { color: var(--app-muted); }
 :root[data-appearance="dark"] .account-header { border-color: var(--app-border); }
 

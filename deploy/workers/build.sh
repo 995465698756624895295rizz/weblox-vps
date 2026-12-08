@@ -45,8 +45,9 @@ grep -q 'static.cloudflareinsights.com' webblox/sw.js \
 	|| die "beacon patch did not apply — sw.js changed upstream?"
 grep -q 'cdnfetch' src/worker.ts \
 	|| die "cdn route did not apply — worker.ts changed upstream?"
-# The launcher is meant to be light whatever the OS theme is; the strip above is the
-# only thing that makes it so, and it fails silently if the media query is renamed.
+# The launcher is light unless Appearance says otherwise; the strip above removes the
+# fork's dark palette and fails silently if the media query is renamed, so check both
+# the strip and that the appearance layer made it in.
 ! grep -q 'prefers-color-scheme' webblox/host.css \
 	|| die "the dark palette survived the strip — host.css changed upstream?"
 grep -q 'roblox look + small screens' webblox/host.css \
@@ -69,6 +70,10 @@ grep -q 'id="appearance-select"' webblox/host.js \
 	|| die "the appearance picker did not reach the account menu — host.js changed upstream?"
 grep -q 'data-appearance="dark"' webblox/host.css \
 	|| die "the dark palette did not reach the stylesheet"
+for part in ':root\[data-appearance="dark"\] .home {' ':root\[data-appearance="dark"\] .account-menu {' ':root\[data-appearance="dark"\] .game-dialog,' ':root\[data-appearance="dark"\] dialog#cloak-ui {'; do
+	grep -q "$part" webblox/host.css \
+		|| die "one dark area did not apply ($part) — look.css changed upstream?"
+done
 grep -q 'src="cloak.js"' webblox/index.html \
 	|| die "the cloak script is not loaded — index.html changed upstream?"
 test -s webblox/cloak.js \
