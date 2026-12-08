@@ -142,4 +142,89 @@ edit(
   "/cdnfetch",
 );
 
+// One sort gave a home page with a single row and a screen of empty space, the least
+// Roblox-like thing the launcher did. get-sorts already returns the whole home lineup
+// in one response, so render its first three lists instead of only top-trending.
+edit(
+  "webblox/host.js",
+  `async function publicTrendingRow() {
+  const params = new URLSearchParams({ sessionId: crypto.randomUUID() });
+  const response = await robloxJson(\`https://apis.roblox.com/explore-api/v1/get-sorts?\${params}\`);
+  const sort = response.sorts?.find((entry) => entry.sortId === "top-trending");
+  const games = (sort?.games ?? [])
+    .filter((game) => game?.universeId && game?.rootPlaceId)
+    .slice(0, 24);
+  if (!games.length) throw new Error("Roblox did not return any trending experiences.");
+  const thumbs = await gameThumbs([...new Set(games.map((game) => String(game.universeId)))]);
+  return {
+    title: sort.sortDisplayName || "Top Trending",
+    games: games.map((game) => ({
+      placeId: String(game.rootPlaceId),
+      universeId: String(game.universeId),
+      name: game.name || \`Experience \${game.rootPlaceId}\`,
+      creator: game.creatorName || null,
+      players: game.playerCount,
+      thumb: thumbs.get(String(game.universeId)) ?? null,
+    })),
+  };
+}`,
+  `async function publicTrendingRows() {
+  const params = new URLSearchParams({ sessionId: crypto.randomUUID() });
+  const response = await robloxJson(\`https://apis.roblox.com/explore-api/v1/get-sorts?\${params}\`);
+  const sorts = (response.sorts ?? [])
+    .filter((entry) => Array.isArray(entry.games) && entry.games.length)
+    .slice(0, 3)
+    .map((sort) => ({
+      title: sort.sortDisplayName || "Experiences",
+      games: sort.games.filter((game) => game?.universeId && game?.rootPlaceId).slice(0, 24),
+    }));
+  if (!sorts.some((row) => row.games.length)) {
+    throw new Error("Roblox did not return any trending experiences.");
+  }
+  const universeIds = [...new Set(sorts.flatMap((row) => row.games.map((game) => String(game.universeId))))];
+  const thumbs = await gameThumbs(universeIds);
+  return sorts
+    .map((row) => ({
+      title: row.title,
+      games: row.games.map((game) => ({
+        placeId: String(game.rootPlaceId),
+        universeId: String(game.universeId),
+        name: game.name || \`Experience \${game.rootPlaceId}\`,
+        creator: game.creatorName || null,
+        players: game.playerCount,
+        thumb: thumbs.get(String(game.universeId)) ?? null,
+      })),
+    }))
+    .filter((row) => row.games.length);
+}`,
+  "async function publicTrendingRows",
+);
+
+edit(
+  "webblox/host.js",
+  "sessionAvailable ? homeRows() : publicTrendingRow().then((row) => ({ continueList: [], rows: [row] })),",
+  "sessionAvailable ? homeRows() : publicTrendingRows().then((rows) => ({ continueList: [], rows })),",
+  "publicTrendingRows().then((rows)",
+);
+
+edit(
+  "webblox/host.js",
+  "const rows = sessionAvailable ? (await homeRows()).rows : [await publicTrendingRow()];",
+  "const rows = sessionAvailable ? (await homeRows()).rows : await publicTrendingRows();",
+  "await publicTrendingRows();",
+);
+
+// The launcher's own style is upstream's; this layer keeps roblox.com's light
+// surfaces when the laptop is set to dark mode and makes the layout work at
+// Chromebook sizes. Appended, so equal-specificity rules win, and guarded so a
+// re-run does not stack copies.
+const LOOK_MARKER = "/* weblox-vps: roblox look + small screens */";
+const cssFile = `${work}/webblox/host.css`;
+const css = readFileSync(cssFile, "utf8");
+if (!css.includes(LOOK_MARKER)) {
+  const look = readFileSync(fileURLToPath(new URL("./look.css", import.meta.url)), "utf8");
+  writeFileSync(cssFile, `${css.trimEnd()}\n\n${LOOK_MARKER}\n${look}`);
+  applied++;
+}
+
 console.log(`[patch] applied ${applied} edit(s)`);

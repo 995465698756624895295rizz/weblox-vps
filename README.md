@@ -95,6 +95,11 @@ The fixes it applies:
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
+- **Roblox's look, and laptop screens.** The fork follows the machine's dark mode and drew one home
+  row; roblox.com is light and full of carousels. `deploy/workers/look.css` (appended to the fork's
+  stylesheet by `patch.mjs`) restates the light surfaces after the fork's dark block and collapses
+  the rail at 1024 px, and `patch.mjs` turns the single trending call into the first three lists
+  `get-sorts` already returns, so the home page is three rows instead of one.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
@@ -185,6 +190,29 @@ the answer the local origin gets and the one Cloudflare's own addresses do not. 
 was not repeated over a tunnel address.
 
 ---
+
+## On a school Chromebook
+
+The page is an ordinary HTTPS site that sends the two isolation headers, so ChromeOS's browser is
+all it needs — no extension, no install. What it asks of the machine:
+
+| | |
+|---|---|
+| Chrome | 64-bit and current. `SharedArrayBuffer` comes from the COOP/COEP headers the app sends, not from a flag. |
+| Graphics | WebGL2 through ANGLE. A managed device with WebGL in its policy blocklist cannot run the engine at all. |
+| Memory | The engine reserves a 2 GiB `WebAssembly.Memory` before its first frame, so a 4 GB Chromebook with many tabs open can fail there. Nothing here can lower that number, and the page deliberately does not try the allocation itself: a probe can be what makes the engine's own request fail. |
+| Network | The relay needs WebSocket upgrades and outbound TLS to Roblox. Most school filters block both, and `*.trycloudflare.com` is commonly blocked outright. |
+
+What this build does for a machine like that: the launcher stays light whatever the OS theme is
+(roblox.com has no dark web theme), the rail collapses to a horizontal strip at 1024 px so a
+1024×600 screen keeps a full-width feed, nothing scrolls sideways, hover-only reveals are always
+shown on touch, and the Worker pins the engine's graphics quality to its lowest level. Measured at
+1024×600 in this browser: three home rows, 72 cards, no horizontal scroll, and Dungeon Quest still
+reached its title screen with the canvas at the full 1024×600.
+
+Honest summary: on a school network this usually will not load at all, and that is the filter rather
+than the client. On a Chromebook with unrestricted network and a GPU that is not blocklisted it runs
+the same engine the desktop does.
 
 ## Quick start
 

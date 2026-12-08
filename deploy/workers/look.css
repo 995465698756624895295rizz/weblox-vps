@@ -1,0 +1,86 @@
+/* roblox.com has no dark web theme, so a Chromebook (or any laptop) set to dark
+   mode was getting the fork's dark palette instead of something that reads as
+   Roblox. These rules restate the light surfaces after the fork's dark block, so
+   they win at equal specificity, and the launcher looks the same everywhere. */
+@media (prefers-color-scheme: dark) {
+  body:has(.home) { background: #f2f4f5; }
+  .home { color-scheme: light; color: #191b1f; background: #f2f4f5; }
+  .home .top { background: rgba(255, 255, 255, 0.96); border-bottom-color: #e3e6ea; }
+  .home .sidebar { background: #fff; border-color: #e3e6ea; }
+  .home .search, .home .clear, .home .nav-button, .home .load-more { background: #f2f3f5; color: #191b1f; }
+  .home .search:focus-within, .home .game:focus-visible { outline-color: #191b1f; }
+  .home .search-icon, .home .feed-status, .home .game .meta { color: #5c6470; }
+  .home .account-menu { background: #fff; border-color: #e3e6ea; color: #191b1f; }
+  .home .saved-account { color: #191b1f; }
+  .home .account-menu-action, .home .saved-account:hover:not(:disabled), .home .see-all-friends:hover,
+  .home .clear:hover, .home .search-clear:hover, .home .search-suggestion:hover,
+  .home .search-suggestion:focus-visible { background: #f2f3f5; color: #191b1f; }
+  .home .search-suggestions { background: #fff; border-color: #e3e6ea; }
+  .home .account-menu-note, .home .account-menu-status, .home .search-suggestion-type,
+  .home .search-suggestion-message, .home .sidebar-hint, .home .online-friend-activity,
+  .home .online-friends-empty, .home .friend-empty { color: #5c6470; }
+  .home .theme-picker select { background: #fff; border-color: #e3e6ea; color: #191b1f; }
+  .home .friend-search-wrap, .home .friend-filter-wrap { background: #fff; border-color: #e3e6ea; }
+  .home .friend-search, .home .friend-presence-filter { color: #191b1f; }
+  .home .game .art { background: linear-gradient(135deg, #e9eaee, #f6f7f9); }
+  .home .currency-balance { border-color: #e3e6ea; color: #191b1f; }
+  .home .favorite-toggle { border-color: #e3e6ea; }
+  .home .online-friend-avatar::after { border-color: #fff; }
+  .home .account-header-content { background: #f7f8fa; }
+  .home .account-avatar { border-color: #fff; }
+  .home .account-header { border-color: #e5e7eb; }
+  .home .friend-list > li, .home .server-list > li, .home .game-dialog, .home .user-dialog,
+  .home .group-dialog { background: #fff; color: #191b1f; border-color: #e5e7eb; }
+  .home .friend-identity span, .home .friend-presence, .home .dialog-meta, .home .server-status,
+  .home .dialog-description, .home .server-sort-label { color: #5c6470; }
+}
+
+/* roblox.com's own blue and greys, so the page reads as Roblox rather than as a
+   themed copy. The accent the theme picker changes still applies. */
+.home {
+  --accent: #00a2ff;
+  --accent-hover: #008bd6;
+  --accent-soft: #e6f5ff;
+  background: #f2f4f5;
+}
+.home .top { background: rgba(255, 255, 255, 0.97); box-shadow: 0 1px 0 #e3e6ea; }
+.home .brand { font-size: 21px; letter-spacing: -0.4px; }
+.home .nav-button.active { background: #e6f5ff; color: #0077b8; }
+.home .game .art { border-radius: 12px; }
+.home .row h2, .home .results-head h2 { font-size: 18px; color: #191b1f; }
+
+/* A Chromebook is 1366x768 or 1024x600: the 210px rail plus the header leaves the
+   feed too narrow well before upstream's 760px breakpoint, so drop the rail to a
+   horizontal strip earlier and let the cards breathe. */
+@media (max-width: 1024px) {
+  .workspace { display: block; }
+  .sidebar {
+    position: static; height: auto; padding: 8px 14px;
+    border-right: 0; border-bottom: 1px solid #e3e6ea;
+  }
+  .site-nav { display: flex; gap: 6px; overflow-x: auto; }
+  .sidebar .nav-button, .sidebar-shortcut { width: auto; flex: none; }
+  .sidebar-shortcut, .sidebar-hint { display: none; }
+  .cards { grid-auto-columns: 200px; }
+}
+
+/* 600px of height hides most of the first row behind the header. */
+@media (max-height: 700px) {
+  .feed { padding-top: 14px; padding-bottom: 32px; }
+  .row { margin-bottom: 22px; }
+  #loading-overlay { padding: 12px; }
+  .loading-card { transform: none; }
+}
+
+/* Touch, or a trackpad with no hover: hover-only reveals never appear, so make the
+   controls that matter big enough to hit and drop the lift effect. */
+@media (hover: none) {
+  .game:hover .art { transform: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
+  .game:hover .art img { transform: none; }
+  .nav-button, .sidebar-shortcut, .account-button { min-height: 40px; }
+  .game-play-indicator { opacity: 1; transform: scale(1); }
+}
+
+/* A wide row must never turn into a horizontal page scrollbar on a small screen. */
+body:has(.home) { overflow-x: hidden; }
+.home .feed, .home .workspace { min-width: 0; }
