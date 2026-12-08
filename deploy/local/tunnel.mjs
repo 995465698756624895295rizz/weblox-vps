@@ -32,12 +32,18 @@ const fail = (message) => {
   process.exit(1);
 };
 
-// A copy beside this repo comes first so it works without a global install;
-// CLOUDFLARED overrides it, and PATH is the fallback.
+// $CLOUDFLARED wins, then a copy beside this repo so it needs no global install,
+// then PATH. An override that names nothing is a mistake worth stopping on:
+// falling through to another binary would hide it.
 function findCloudflared() {
   const root = join(import.meta.dir, "..", "..");
+  if (process.env.CLOUDFLARED) {
+    if (!existsSync(process.env.CLOUDFLARED)) {
+      fail(`CLOUDFLARED is set to ${process.env.CLOUDFLARED}, which does not exist`);
+    }
+    return process.env.CLOUDFLARED;
+  }
   for (const candidate of [
-    process.env.CLOUDFLARED,
     join(root, "bin", "cloudflared.exe"),
     join(root, "bin", "cloudflared"),
     Bun.which("cloudflared"),
@@ -123,8 +129,10 @@ async function open() {
   } catch (error) {
     attempt.child.kill();
     const problems = attempt.errors();
-    if (QUOTA_RE.test(problems)) {
-      console.error(problems);
+    // A rate limit is printed as an ordinary line, not an error= one, so this reads
+    // the whole tail; the dial test below must not, or INFO lines would match it.
+    if (QUOTA_RE.test(attempt.tail())) {
+      console.error(attempt.tail());
       fail(
         "Cloudflare rate-limited quick tunnel creation (HTTP 429). It clears in a minute or two;"
           + " repeatedly restarting this script is what causes it.",

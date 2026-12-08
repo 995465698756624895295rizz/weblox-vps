@@ -164,7 +164,7 @@ bun deploy/local/run.mjs      # the mirror, on 127.0.0.1:8791
 bun deploy/local/tunnel.mjs   # prints https://<words>.trycloudflare.com/blox/
 ```
 
-`tunnel.mjs` runs the cloudflared in `bin/` (or `$CLOUDFLARED`, then `PATH`), opens a quick tunnel to
+`tunnel.mjs` runs `$CLOUDFLARED`, else the cloudflared in `bin/`, else `PATH`, opens a quick tunnel to
 the mirror, waits until Cloudflare's edge answers 200, prints the address, and ends only when you
 stop it; Ctrl-C there closes the tunnel, not the mirror. It retries over HTTP/2 only when QUIC cannot
 dial, and names the two failures it can explain: cloudflared missing, and Cloudflare's HTTP 429 when
