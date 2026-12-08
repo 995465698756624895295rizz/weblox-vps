@@ -81,9 +81,19 @@
   const eagerImages = (win) => {
     try {
       const doc = win.document;
-      const fix = () => doc.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = "eager"; });
+      let queued = false;
+      const fix = () => {
+        queued = false;
+        doc.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = "eager"; });
+      };
+      const schedule = () => {
+        if (queued) return;
+        queued = true;
+        // One pass per frame: the feed adds its cards in dozens of separate mutations.
+        (win.requestAnimationFrame ?? setTimeout)(fix);
+      };
       fix();
-      new win.MutationObserver(fix).observe(doc.documentElement, { childList: true, subtree: true });
+      new win.MutationObserver(schedule).observe(doc.documentElement, { childList: true, subtree: true });
     } catch {
       // A page in another origin cannot be reached; nothing to do.
     }
@@ -127,6 +137,25 @@
     return new RelayErrors();
   };
 
+  // A document that loads is not the mirror: an error page loads too. The launcher
+  // renders `.home` as soon as its own script runs, so its presence is what says the
+  // proxied page is the mirror and not a relay or host error page.
+  const waitForLauncher = (timeoutMs) => new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs;
+    const tick = () => {
+      let doc = null;
+      try {
+        doc = frameEl.contentDocument;
+      } catch {
+        doc = null;
+      }
+      if (doc && (doc.querySelector(".home") || doc.querySelector("#app"))) return resolve(true);
+      if (Date.now() > deadline) return resolve(false);
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+
   async function boot() {
     if (!window.$scramjetController || !window.LibcurlTransport) {
       throw new Error("The proxy bundles did not load. Run `bun install && bun vendor.mjs` in deploy/pages, then reload.");
@@ -138,8 +167,11 @@
     setState("Starting the proxy worker…", "busy");
     const worker = await serviceWorker();
 
-    // ?wisp= is a test hook, so a relay can be tried without editing config.js.
-    const wisp = new URL(location.href).searchParams.get("wisp") || cfg.wisp;
+    // ?wisp= and ?target= are test hooks, so a relay or another mirror can be tried
+    // without editing config.js.
+    const params = new URL(location.href).searchParams;
+    const wisp = params.get("wisp") || cfg.wisp;
+    const target = params.get("target") || cfg.target;
     setState("Connecting to the relay…", "busy");
     const transport = new LibcurlTransport.LibcurlClient({ wisp });
     if (typeof transport.init === "function") await transport.init();
@@ -171,12 +203,16 @@
 
     setState("Loading the mirror…", "busy");
     const loaded = firstFrameLoad(25000);
-    await frame.go(cfg.target);
+    await frame.go(target);
     if (!(await loaded)) {
       throw new Error(`The mirror did not load through ${wisp} in 25 seconds. Try again, or point pages/config.js at another relay.`);
     }
     // A relay error may have failed this boot while the load was pending; success now
     // would paint "Proxied" over the failure card.
+    if (failed) return;
+    if (!(await waitForLauncher(25000))) {
+      throw new Error(`The page loaded but the launcher did not render. ${wisp} answered with something that is not the mirror.`);
+    }
     if (failed) return;
     eagerImages(frameEl.contentWindow);
     ready = true;

@@ -182,7 +182,14 @@ allows it; on a free account, copy `pages/` to a public repository instead.
 
 On the first published load, confirm the host serves `vendor/scramjet/scramjet.wasm` as
 `application/wasm` — the rewriter will not instantiate from any other type, and a static host with a
-wrong MIME table fails only at boot, on that origin.
+wrong MIME table fails only at boot, on that origin. The shell also treats a loaded page without the
+launcher's `.home` as a failure, so a relay or host error page is reported instead of painted over.
+
+**What you are publishing.** A public `github.io` origin that proxies another site is the kind of
+thing GitHub's acceptable-use policies are about, and anyone who opens devtools can point Scramjet's
+frame at a URL of their own. Keep the link to people you trust, do not advertise it, and treat an
+abuse report as the signal to unpublish. The mirror behind it has no login of its own either — the
+Risks section applies to this origin exactly as it does to the Worker's.
 
 **The relay.** The shell's transport reaches the network through a Wisp server, and the mirror's own
 `/wisp/` cannot be it: that relay runs in the same Worker as the page it would fetch, and a Worker's
