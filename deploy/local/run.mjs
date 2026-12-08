@@ -8,12 +8,12 @@
 //   ./deploy/workers/build.sh          # once, to produce the page
 //   bun deploy/local/run.mjs           # then open the printed URL
 //
-// Engine files (/blox/engine/*) are streamed from the public deployment, so this
-// needs the site to stay up. Nothing here is exposed beyond 127.0.0.1.
+// Engine files (/blox/engine/*) are fetched from Roblox's CDN the way the Worker
+// does, so nothing served by the deployment runs on this origin, which holds the
+// session jar. Nothing here is exposed beyond 127.0.0.1.
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 
-const SITE = "https://weblox-wsvesr.freebuff.site";
 const ROOT = resolve(process.env.BLOX_ROOT ?? join(import.meta.dir, "../../deploy-artifacts/weblox/public/blox"));
 const PORT = Number(process.env.PORT || 8791) || 8791;
 
@@ -22,6 +22,13 @@ const ALLOWED_HOST = /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com|arkoselabs\
 const BUFFER = 128;
 const CONNECT = 0x01, DATA = 0x02, CONTINUE = 0x03, CLOSE = 0x04;
 const VOLUNTARY = 0x02, UNEXPECTED = 0x03, INVALID = 0x41, UNREACHABLE = 0x42, BLOCKED = 0x48;
+
+// Roblox's web client, streamed from the CDN the Workers build reads too.
+const BINARY_TYPE = "WebClientApp";
+const CLIENT_VERSION_URL = `https://clientsettings.roblox.com/v2/client-version/${BINARY_TYPE}`;
+const ENGINE_CDN = "https://setup.rbxcdn.com/webclient";
+const VERSION_RE = /^version-[0-9a-f]{16}$/;
+const ENGINE_PATH = /^[A-Za-z0-9_@ .()+-]+(?:\/[A-Za-z0-9_@ .()+-]+)*$/;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -57,6 +64,50 @@ function u32(value) {
 }
 const closePacket = (id, reason) => packet(CLOSE, id, new Uint8Array([reason]));
 
+let cachedVersion = null;
+
+async function engineVersion() {
+  if (cachedVersion && Date.now() - cachedVersion.at < 5 * 60_000) return cachedVersion.upload;
+  const res = await fetch(CLIENT_VERSION_URL);
+  if (!res.ok) throw new Error(`client-version: HTTP ${res.status}`);
+  const upload = (await res.json()).clientVersionUpload ?? "";
+  if (!VERSION_RE.test(upload)) throw new Error("unexpected client-version response");
+  cachedVersion = { upload, at: Date.now() };
+  return upload;
+}
+
+async function engineFile(pathname) {
+  let relative;
+  try {
+    relative = decodeURIComponent(pathname.slice("/blox/engine/".length));
+  } catch {
+    return new Response("not found", { status: 404, headers });
+  }
+  if (!ENGINE_PATH.test(relative) || relative.split("/").some((part) => part === "." || part === "..")) {
+    return new Response("not found", { status: 404, headers });
+  }
+  try {
+    const upload = await engineVersion();
+    const upstream = await fetch(`${ENGINE_CDN}/${upload}-RobloxWebClient/${encodeURI(relative)}`);
+    if (!upstream.ok) {
+      return new Response("not found", { status: upstream.status === 404 ? 404 : 502, headers });
+    }
+    const extension = relative.split(".").pop()?.toLowerCase() ?? "";
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: {
+        ...headers,
+        "content-type": MIME[extension] ?? upstream.headers.get("content-type") ?? "application/octet-stream",
+      },
+    });
+  } catch (error) {
+    return new Response(`engine fetch failed: ${error instanceof Error ? error.message : String(error)}`, {
+      status: 502,
+      headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+}
+
 Bun.serve({
   port: PORT,
   hostname: "127.0.0.1",
@@ -68,22 +119,16 @@ Bun.serve({
       return new Response("Expected a WebSocket upgrade", { status: 426, headers });
     }
 
-    if (url.pathname.startsWith("/blox/engine/")) {
-      const upstream = await fetch(SITE + url.pathname + url.search, { cache: "no-store" });
-      return new Response(upstream.body, {
-        status: upstream.status,
-        headers: {
-          ...headers,
-          "content-type": upstream.headers.get("content-type") ?? "application/octet-stream",
-        },
-      });
-    }
+    if (url.pathname.startsWith("/blox/engine/")) return engineFile(url.pathname);
 
     if (!url.pathname.startsWith("/blox/")) return new Response("not found", { status: 404, headers });
     let relative = url.pathname.slice("/blox/".length);
     if (relative === "" || relative.endsWith("/")) relative += "index.html";
+    if (relative.split("/").some((part) => part === ".." || part === ".")) {
+      return new Response("forbidden", { status: 403, headers });
+    }
     const file = normalize(join(ROOT, relative));
-    if (!file.startsWith(normalize(ROOT))) return new Response("forbidden", { status: 403, headers });
+    if (!file.startsWith(normalize(ROOT) + sep)) return new Response("forbidden", { status: 403, headers });
     try {
       const body = await readFile(file);
       return new Response(body, {
