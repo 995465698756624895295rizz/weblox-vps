@@ -58,14 +58,14 @@
     @keyframes cloak-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
     @media (prefers-reduced-motion: reduce) { dialog#cloak-ui[open] { animation: none; } }
     dialog#cloak-ui .ck-shell { display: flex; flex-direction: column; max-height: inherit; }
-    dialog#cloak-ui .ck-head { display: flex; gap: 13px; align-items: flex-start; padding: 18px 20px 14px; }
+    dialog#cloak-ui .ck-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 18px 20px 15px; }
     dialog#cloak-ui .ck-badge { display: grid; place-items: center; width: 42px; height: 42px; flex: none;
       border-radius: 13px; background: var(--ck-soft); color: var(--ck-accent); font-size: 17px; }
-    dialog#cloak-ui .ck-head-text { min-width: 0; }
+    dialog#cloak-ui .ck-head-text { flex: 1 1 220px; min-width: 0; }
     dialog#cloak-ui h1 { margin: 0 0 2px; font-size: 19px; font-weight: 750; letter-spacing: -0.2px; }
     dialog#cloak-ui .ck-head-text p { margin: 0; color: #68707d; font-size: 12.5px; }
     dialog#cloak-ui .ck-head-text kbd { padding: 1px 4px; }
-    dialog#cloak-ui .ck-x { display: grid; place-items: center; width: 32px; height: 32px; flex: none; margin-left: auto;
+    dialog#cloak-ui .ck-x { display: grid; place-items: center; width: 32px; height: 32px; flex: none;
       border: 0; border-radius: 50%; background: #f2f3f5; color: #3d4148; font: inherit; font-size: 13px; cursor: pointer; }
     dialog#cloak-ui .ck-x:hover { background: #e6e7ea; }
     dialog#cloak-ui .ck-body { display: grid; gap: 20px; padding: 2px 20px 6px; overflow: auto; }
@@ -75,15 +75,13 @@
     dialog#cloak-ui .ck-state { padding: 2px 9px; border-radius: 999px; background: #f2f3f5; color: #5b6270;
       font-size: 11px; font-weight: 700; }
     dialog#cloak-ui .ck-state.on { background: var(--ck-soft); color: var(--ck-accent); }
-    dialog#cloak-ui .ck-strip { padding: 11px 11px 0; border-radius: 12px 12px 0 0; background: #f1f3f4;
-      box-shadow: inset 0 -1px 0 #e3e5e9; }
-    dialog#cloak-ui .ck-tab { display: flex; align-items: center; gap: 8px; max-width: 330px; padding: 7px 10px;
-      border-radius: 9px 9px 0 0; background: #dee1e6; color: #3c4043; font-size: 12px; }
-    dialog#cloak-ui .ck-tab img { width: 14px; height: 14px; flex: none; border-radius: 2px; }
-    dialog#cloak-ui .ck-tab span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    dialog#cloak-ui .ck-tab .fa-xmark { margin-left: auto; font-size: 10px; color: #5f6368; }
-    dialog#cloak-ui .ck-caption { margin: 7px 1px 12px; color: #68707d; font-size: 11.5px; }
-    dialog#cloak-ui .ck-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    dialog#cloak-ui .ck-chip { display: flex; align-items: center; gap: 7px; max-width: 250px; flex: 0 1 auto;
+      margin-left: auto; padding: 7px 10px; border: 1px solid #e6e8eb; border-radius: 9px; background: #f5f6f8;
+      color: #3c4043; font-size: 12px; }
+    dialog#cloak-ui .ck-chip img { width: 14px; height: 14px; flex: none; border-radius: 2px; }
+    dialog#cloak-ui .ck-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    dialog#cloak-ui .ck-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    dialog#cloak-ui .ck-keys { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     dialog#cloak-ui .ck-tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid #e3e5e9; border-radius: 12px;
       background: #fff; cursor: pointer; transition: background-color 0.14s ease, border-color 0.14s ease; }
@@ -121,8 +119,14 @@
     dialog#cloak-ui .ck-done:hover { filter: brightness(0.94); }
     dialog#cloak-ui kbd { padding: 1px 5px; border: 1px solid #dadce0; border-bottom-width: 2px; border-radius: 4px;
       background: #f8f9fa; font: 11px ui-monospace, monospace; color: #3c4043; }
-    @media (max-width: 560px) {
-      dialog#cloak-ui .ck-tiles { grid-template-columns: 1fr; }
+    @media (max-width: 680px) {
+      dialog#cloak-ui .ck-tiles, dialog#cloak-ui .ck-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 620px) {
+      dialog#cloak-ui .ck-chip { order: 4; flex-basis: 100%; max-width: none; margin-left: 0; }
+    }
+    @media (max-width: 430px) {
+      dialog#cloak-ui .ck-tiles, dialog#cloak-ui .ck-keys { grid-template-columns: 1fr; }
       dialog#cloak-ui .ck-foot { flex-wrap: wrap; }
     }
     dialog#cloak-panic { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
@@ -188,6 +192,7 @@
   let panicPage = null;
   let ui = null;
   let closeUi = null;
+  let returnFocus = null;
   let lastEscape = 0;
 
   function ensureStyle() {
@@ -210,13 +215,10 @@
     return preset.title ? { title: preset.title, icon: preset.icon } : null;
   }
 
-  // What the tab would read as, including the page's own title for "off", so the preview
-  // can show all five choices without applying one.
+  // What the tab reads as, including the page's own title for "off", so the preview can show
+  // every choice without applying one.
   function reading() {
-    if (settings.customTitle) return { title: settings.customTitle, icon: presetOf(settings.preset).icon || DOC_ICON };
-    const preset = presetOf(settings.preset);
-    if (preset.title) return { title: preset.title, icon: preset.icon };
-    return { title: appTitle || "Roblox", icon: originalIcon || ROBLOX_ICON };
+    return disguise() ?? { title: appTitle || "Roblox", icon: originalIcon || ROBLOX_ICON };
   }
 
   function applyIcon(href) {
@@ -251,7 +253,7 @@
 
   // ---- the settings screen --------------------------------------------------
 
-  function tile(id, name, note, swatch, checked) {
+  function tile(id, name, note, swatch, checked = false) {
     return `
       <label class="ck-tile">
         <input type="radio" name="ck-preset" value="${id}"${checked ? " checked" : ""}>
@@ -274,6 +276,7 @@
             <h1 id="ck-title">Tab cloak</h1>
             <p>Choose what this tab reads as. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> opens this anywhere.</p>
           </div>
+          <div class="ck-chip" aria-hidden="true"><img id="ck-tab-icon" alt=""><span id="ck-tab-title"></span></div>
           <button type="button" class="ck-x" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </header>
         <div class="ck-body">
@@ -282,16 +285,8 @@
               <h2>Disguise</h2>
               <span class="ck-state" id="ck-state" role="status"></span>
             </div>
-            <div class="ck-strip" aria-hidden="true">
-              <div class="ck-tab"><img id="ck-tab-icon" alt=""><span id="ck-tab-title"></span><i class="fa-solid fa-xmark"></i></div>
-            </div>
-            <p class="ck-caption">The browser tab, as it will read.</p>
             <div class="ck-tiles" role="radiogroup" aria-label="Disguise">
-              ${tile("none", PRESETS.none.label, PRESETS.none.note, presetSwatch("none"), true)}
-              ${tile("classes", PRESETS.classes.label, PRESETS.classes.note, presetSwatch("classes"), false)}
-              ${tile("docs", PRESETS.docs.label, PRESETS.docs.note, presetSwatch("docs"), false)}
-              ${tile("drive", PRESETS.drive.label, PRESETS.drive.note, presetSwatch("drive"), false)}
-              ${tile("study", PRESETS.study.label, PRESETS.study.note, presetSwatch("study"), false)}
+              ${Object.entries(PRESETS).map(([id, preset]) => tile(id, preset.label, preset.note, presetSwatch(id), id === "none")).join("")}
               <label class="ck-tile ck-tile-custom">
                 <input type="radio" name="ck-preset" value="custom">
                 <span class="ck-swatch"><i class="fa-solid fa-pen" aria-hidden="true"></i></span>
@@ -324,7 +319,7 @@
           </section>
         </div>
         <footer class="ck-foot">
-          <p>Changes the tab's title and icon. The page and the address bar stay as they are.</p>
+          <p>Applies as you pick. Only the tab's title and icon change, never the page or the address bar.</p>
           <button type="button" class="ck-done">Done</button>
         </footer>
       </div>`;
@@ -340,12 +335,14 @@
     tabIcon.src = wanted.icon || ROBLOX_ICON;
     const state = ui.querySelector("#ck-state");
     const on = Boolean(disguise());
-    state.textContent = on ? "On" : "Off";
+    state.textContent = on ? "Disguised" : "Off";
     state.classList.toggle("on", on);
     const chosen = settings.customTitle ? "custom" : PRESETS[settings.preset] && settings.preset !== "none" ? settings.preset : "none";
     for (const radio of ui.querySelectorAll('input[name="ck-preset"]')) radio.checked = radio.value === chosen;
     const custom = ui.querySelector("#ck-custom");
-    if (custom.value !== settings.customTitle) custom.value = settings.customTitle;
+    // Never rewrite the field while it has focus: the stored title is trimmed, so writing it
+    // back would eat the space between two words as it is typed and move the caret to the end.
+    if (document.activeElement !== custom && custom.value !== settings.customTitle) custom.value = settings.customTitle;
     const panic = ui.querySelector(`input[name="ck-panic"][value="${settings.panic}"]`);
     if (panic && !panic.checked) panic.checked = true;
     if (!panic) {
@@ -357,6 +354,7 @@
   function openUi() {
     if (ui) return;
     ensureStyle();
+    returnFocus = document.activeElement;
     const home = document.querySelector(".home");
     const styles = home ? getComputedStyle(home) : null;
     const accent = styles?.getPropertyValue("--accent").trim() || "#00a2ff";
@@ -375,6 +373,10 @@
       closeUi = null;
       if (self.open) self.close();
       self.remove();
+      // The entry that opened this is inside a menu that is now hidden, so focus comes back
+      // to the button that owns the menu rather than to the top of the page.
+      const target = returnFocus?.isConnected && returnFocus.offsetParent !== null ? returnFocus : document.querySelector(".account-button");
+      if (target && typeof target.focus === "function") target.focus();
     };
     closeUi = close;
     self.addEventListener("cancel", (event) => {
@@ -396,6 +398,9 @@
     for (const radio of self.querySelectorAll('input[name="ck-preset"]')) {
       radio.addEventListener("change", () => {
         if (radio.value === "custom") {
+          // Nothing to apply until there is a title; repaint now so the tile does not sit
+          // checked while the tab still shows the previous choice.
+          if (!settings.customTitle) paint();
           self.querySelector("#ck-custom").focus();
           return;
         }
@@ -441,11 +446,6 @@
   }
 
   // ---- dialogs --------------------------------------------------------------
-
-  function closeDialog(dialog) {
-    if (dialog?.open) dialog.close();
-    dialog?.remove();
-  }
 
   function panicNode() {
     if (panicPage) return panicPage;
