@@ -240,6 +240,28 @@ game from the launcher replaces the query string, so the pin is normally set wit
 `window.__bloxSetResolution("auto")` hands it back to the frame rate, and `window.__bloxResolution`
 reports `{scale, fps, engine, pinned}`.
 
+## Speed
+
+Three things cost real time on a slow link, and each is fixed where it happens rather than by
+turning anything off:
+
+- **A rejoin used to download the engine again.** The browser revalidated `/blox/engine/*` and the
+  Worker forwarded that check upstream, which answered `200` with the whole file — 104 MB for
+  `WebClient.wasm` — so every join after the first paid for it again. The upstream URL carries the
+  client version, so one version's copy of a file never changes: the route now sends its own
+  `ETag` built from that version and answers the check with an empty `304` (measured: 104,059,139
+  bytes → 0), and `Cache-Control: public, max-age=300` skips even that within five minutes. The
+  pinned flags get the same treatment (1,452,226 bytes → 0). Five minutes matches the Worker's own
+  client-version cache, so a new Roblox client is never hidden for longer than it already was.
+- **Feed art was more than twice the pixels a card can show.** A card is 208 px wide; the feed asked
+  for 768×432. It now asks for 480×270 — the same image, 36,984 bytes instead of 67,158 — and the
+  game dialog, which is wide enough to show the difference, fetches the 768 art itself when it opens.
+- **The patcher refuses a silent half-apply.** Each edit's "already applied" marker is checked
+  against the source it replaces, so an edit whose marker happens to live in text an earlier edit
+  added fails the build instead of shipping half of a change (that is how the engine header edit was
+  once skipped). The worker module is also named after its content hash, so a deploy that changes
+  only worker code cannot be confused with the previous one.
+
 ## On a school Chromebook
 
 The page is an ordinary HTTPS site that sends the two isolation headers, so ChromeOS's browser is

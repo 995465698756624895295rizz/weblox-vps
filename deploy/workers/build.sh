@@ -57,6 +57,16 @@ grep -q 'src="resolution.js"' webblox/index.html \
 	|| die "the resolution script is not loaded — index.html changed upstream?"
 test -s webblox/resolution.js \
 	|| die "the resolution script did not get copied"
+grep -q 'ENGINE_CACHE' src/engine.ts \
+	|| die "the engine cache header did not apply — engine.ts changed upstream?"
+grep -q 'etag: tag,' src/engine.ts \
+	|| die "the engine response still carries the upstream ETag — the header edit was skipped"
+grep -q 'etag: flagsTag' src/engine.ts \
+	|| die "the flags response carries no ETag — the header edit was skipped"
+grep -q 'size=${size}' webblox/host.js \
+	|| die "the feed thumbnail size did not apply — host.js changed upstream?"
+grep -q 'gameThumbs(\[dialogUniverse\]' webblox/host.js \
+	|| die "the dialog art upgrade did not apply — host.js changed upstream?"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every
@@ -80,19 +90,23 @@ mkdir -p dist
 	--external:cloudflare:sockets --outfile=dist/worker.js
 
 log "staging into ${SITE_DIR}"
-rm -rf "${SITE_DIR}/public"
+rm -rf "${SITE_DIR}/public" "${SITE_DIR}/worker"
 mkdir -p "${SITE_DIR}/worker"
 cp -r public "${SITE_DIR}/public"
-cp dist/worker.js "${SITE_DIR}/worker/worker.js"
+# The module's name carries its content hash. A deploy that changes only worker code has
+# an otherwise identical manifest, and a module name the deployer has already seen is not
+# uploaded again — which is how a new engine route once went live as the old one.
+WORKER_FILE="worker-$(sha256sum dist/worker.js | cut -c1-12).js"
+cp dist/worker.js "${SITE_DIR}/worker/${WORKER_FILE}"
 
 log "adding noindex"
 bash "${SELF_DIR}/postbuild.sh" "${SITE_DIR}/public"
 
-cat > "${SITE_DIR}/deploy.json" <<'JSON'
+cat > "${SITE_DIR}/deploy.json" <<JSON
 {
-  "entrypoint": "worker.js",
+  "entrypoint": "${WORKER_FILE}",
   "compatibilityDate": "2025-09-01",
-  "modules": [{ "name": "worker.js", "type": "esm", "path": "./worker/worker.js" }],
+  "modules": [{ "name": "${WORKER_FILE}", "type": "esm", "path": "./worker/${WORKER_FILE}" }],
   "assetsDirectory": "./public"
 }
 JSON

@@ -32,7 +32,15 @@ const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
 function edit(rel, find, replace, marker) {
   const file = `${work}/${rel}`;
   const src = readFileSync(file, "utf8");
-  if (src.includes(marker)) return; // already applied
+  if (src.includes(marker)) {
+    // The marker is a fragment of what this edit adds; if the source it replaces is still
+    // there, the marker matched something else and the edit was silently skipped.
+    if (src.includes(find)) {
+      console.error(`[patch] the marker matched but the edit is unapplied in ${rel}:\n${find}`);
+      process.exit(67);
+    }
+    return; // already applied
+  }
   let from = find;
   let to = replace;
   if (!src.includes(from)) {
@@ -75,6 +83,149 @@ edit(
 );
 
 copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/cdn.ts`);
+
+// A rejoin used to download the engine again. Forwarding the client's validator upstream
+// came back as a 200 with the whole file — 104 MB for WebClient.wasm — instead of a 304.
+// The upstream URL carries the client version, so one version's copy of a file never
+// changes and this route can answer the check itself.
+edit(
+  "src/engine.ts",
+  'const PREFIX = "/blox/engine/";',
+  'const PREFIX = "/blox/engine/";\n' +
+    "// A rejoin within five minutes reads the engine from the browser cache without asking;\n" +
+    "// after that the tag below makes the check an empty 304. Five minutes matches the\n" +
+    "// client-version cache in engineVersion(), so a new client is never hidden for longer.\n" +
+    'const ENGINE_CACHE = "public, max-age=300";',
+  'const ENGINE_CACHE = "public, max-age=300";',
+);
+
+edit(
+  "src/engine.ts",
+  `    const upload = await engineVersion(env);
+    const upstreamUrl = \`\${CDN}/\${upload}-RobloxWebClient/\${encodeURI(relative)}\`;
+    const headers = new Headers();
+    for (const h of ["if-none-match", "if-modified-since"]) {
+      const v = request.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+    const upstream = await fetch(upstreamUrl, {
+      method: request.method,
+      headers,
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    });`,
+  `    const upload = await engineVersion(env);
+    // The version is in the upstream URL, so one version's copy of a file never changes,
+    // and a tag built from it can be answered here instead of upstream.
+    const tag = \`"\${upload}-\${relative}"\`;
+    const sent = request.headers.get("if-none-match");
+    if (sent && sent.split(",").some((entry) => entry.trim() === tag)) {
+      return new Response(null, {
+        status: 304,
+        headers: isolated({ "cache-control": ENGINE_CACHE, etag: tag }),
+      });
+    }
+    const upstreamUrl = \`\${CDN}/\${upload}-RobloxWebClient/\${encodeURI(relative)}\`;
+    const upstream = await fetch(upstreamUrl, {
+      method: request.method,
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    });`,
+  "a tag built from it can be answered here instead of upstream",
+);
+
+edit(
+  "src/engine.ts",
+  `      "cache-control": "no-cache",
+    };
+    for (const h of ["etag", "last-modified"]) {
+      const v = upstream.headers.get(h);
+      if (v) out[h] = v;
+    }`,
+  `      // Not the upstream ETag: the browser checks against the tag built from the version,
+      // which this route answers without asking upstream for the body.
+      "cache-control": ENGINE_CACHE,
+      etag: tag,
+    };`,
+  // Not `"cache-control": ENGINE_CACHE,` on its own: the 304 branch above already has
+  // that on one line, so it would read as applied and this replacement would be skipped.
+  '"cache-control": ENGINE_CACHE,\n      etag: tag,',
+);
+
+// Pinned flags change only with the client version, so they get the same treatment.
+edit(
+  "src/engine.ts",
+  '    if (relative === "PinnedFlags.json") return await pinnedFlags(env);',
+  '    if (relative === "PinnedFlags.json") return await pinnedFlags(request, env);',
+  "pinnedFlags(request, env)",
+);
+
+edit(
+  "src/engine.ts",
+  `async function pinnedFlags(env: EngineEnv): Promise<Response> {
+  const upload = await engineVersion(env);`,
+  `async function pinnedFlags(request: Request, env: EngineEnv): Promise<Response> {
+  const upload = await engineVersion(env);
+  // Pinned per client version, so a rejoin asks for the same settings and gets an empty
+  // 304 instead of the whole document.
+  const flagsTag = \`"\${upload}-PinnedFlags"\`;
+  const sentFlags = request.headers.get("if-none-match");
+  if (sentFlags && sentFlags.split(",").some((entry) => entry.trim() === flagsTag)) {
+    return new Response(null, {
+      status: 304,
+      headers: isolated({ "cache-control": "no-cache", etag: flagsTag }),
+    });
+  }`,
+  '-PinnedFlags"',
+);
+
+edit(
+  "src/engine.ts",
+  '{ headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache" }) },',
+  '{ headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag }) },',
+  '"content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag',
+);
+
+// A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:
+// 67 KB per image against 30 KB. The dialog is wide enough to show the difference, so it
+// asks for the large art itself when it opens.
+edit(
+  "webblox/host.js",
+  "async function gameThumbs(universeIds) {",
+  'async function gameThumbs(universeIds, size = "480x270") {',
+  'async function gameThumbs(universeIds, size = "480x270") {',
+);
+
+edit(
+  "webblox/host.js",
+  '&size=768x432&format=Webp&countPerUniverse=1`,',
+  '&size=${size}&format=Webp&countPerUniverse=1`,',
+  '&size=${size}&format=Webp',
+);
+
+edit(
+  "webblox/host.js",
+  `    if (game.thumb) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = game.thumb;
+      dialogArt.append(image);
+    }`,
+  `    if (game.thumb) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = game.thumb;
+      dialogArt.append(image);
+      const dialogUniverse = game.universeId ? String(game.universeId) : null;
+      if (dialogUniverse) {
+        void gameThumbs([dialogUniverse], "768x432")
+          .then((large) => {
+            const url = large.get(dialogUniverse);
+            if (url && selectedGame === game) image.src = url;
+          })
+          .catch(() => {});
+      }
+    }`,
+  "gameThumbs([dialogUniverse]",
+);
 
 // A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with
 // Roblox" control is display:none in the client's own markup, and there is no proxy
