@@ -32,7 +32,6 @@ for (const [source, target] of [
   ["wisp-adapter.ts", "src/wisp.ts"],
 ]) {
   copyFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), `${work}/${target}`);
-  applied++;
 }
 
 // A Windows checkout turns the tree's line endings into CRLF; the anchors below are written
@@ -220,20 +219,14 @@ edit(
 );
 
 // A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:
-// 67 KB per image against 30 KB. The dialog is wide enough to show the difference, so it
-// asks for the large art itself when it opens.
-edit(
-  "webblox/host.js",
-  "async function gameThumbs(universeIds) {",
-  'async function gameThumbs(universeIds, size = "480x270") {',
-  'async function gameThumbs(universeIds, size = "480x270") {',
-);
-
+// 36,984 bytes per image instead of 67,158. The dialog is wide enough to show the
+// difference, and the CDN serves both sizes off the same hash, so it swaps the size in the
+// URL rather than asking the thumbnail API again.
 edit(
   "webblox/host.js",
   '&size=768x432&format=Webp&countPerUniverse=1`,',
-  '&size=${size}&format=Webp&countPerUniverse=1`,',
-  '&size=${size}&format=Webp',
+  '&size=480x270&format=Webp&countPerUniverse=1`,',
+  '&size=480x270&format=Webp',
 );
 
 edit(
@@ -248,21 +241,15 @@ edit(
       const image = document.createElement("img");
       image.alt = "";
       image.src = game.thumb;
-      dialogArt.append(image);
-      const dialog = dialogArt.closest("dialog");
-      const dialogUniverse = game.universeId ? String(game.universeId) : null;
-      // Search results already carry the large art, and a dialog that closes before this runs
-      // should not pay for 67 KB it will never show.
-      if (dialog?.open && dialogUniverse && !game.thumb.includes("/768/")) {
-        void gameThumbs([dialogUniverse], "768x432")
-          .then((large) => {
-            const url = large.get(dialogUniverse);
-            if (url && dialog.open && selectedGame === game) image.src = url;
-          })
-          .catch(() => {});
+      // Same image, drawn larger: the feed carries 480x270 for a 208 px card, and the CDN
+      // serves the 768x432 render of the same hash. If that size is missing, fall back.
+      if (game.thumb.includes("/480/270/")) {
+        image.src = game.thumb.replace("/480/270/", "/768/432/");
+        image.addEventListener("error", () => { image.src = game.thumb; }, { once: true });
       }
+      dialogArt.append(image);
     }`,
-  '!game.thumb.includes("/768/")',
+  'game.thumb.replace("/480/270/", "/768/432/")',
 );
 
 // A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with
@@ -497,5 +484,16 @@ edit(
   '<script src="cloak.js"></script>\n  <script src="resolution.js"></script>',
   'src="resolution.js"',
 );
+
+// The ledger says an edit ran, so its marker has to be in the file. Without this a tree that
+// was reset under a surviving ledger applies nothing, exits 0, and ships the old copy.
+for (const key of Object.keys(state)) {
+  const [rel, marker] = key.split("::");
+  const text = readFileSync(`${work}/${rel}`, "utf8");
+  if (!text.includes(marker) && !text.includes(crlf(marker))) {
+    console.error(`[patch] the ledger says ${rel} is patched but its marker is missing`);
+    process.exit(68);
+  }
+}
 
 console.log(`[patch] applied ${applied} edit(s)`);

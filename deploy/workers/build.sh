@@ -74,10 +74,14 @@ grep -q 'fingerprint(body)' src/engine.ts \
 	|| die "the flags tag is not the body — a version tag would freeze live settings"
 ! grep -q 'pinnedAt' src/engine.ts \
 	|| die "a timestamp is back in the flags body, so its tag cannot describe the bytes"
-grep -q 'size=${size}' webblox/host.js \
+grep -q 'size=480x270' webblox/host.js \
 	|| die "the feed thumbnail size did not apply — host.js changed upstream?"
-grep -q 'gameThumbs(\[dialogUniverse\]' webblox/host.js \
+grep -q 'game.thumb.replace("/480/270/", "/768/432/")' webblox/host.js \
 	|| die "the dialog art upgrade did not apply — host.js changed upstream?"
+grep -q 'CHALLENGE_CAPTCHA' webblox/host.js \
+	|| die "the sign-in copy did not apply — host.js changed upstream?"
+grep -q 'The description could not be loaded here.' webblox/host.js \
+	|| die "the description fallback did not apply — host.js changed upstream?"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every

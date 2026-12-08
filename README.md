@@ -242,27 +242,19 @@ reports `{scale, fps, engine, pinned}`.
 
 ## Speed
 
-Three things cost real time on a slow link, and each is fixed where it happens rather than by
-turning anything off:
-
-- **A rejoin used to download the engine again.** The browser revalidated `/blox/engine/*` and the
+- **A rejoin no longer downloads the engine.** The browser revalidated `/blox/engine/*` and the
   Worker forwarded that check upstream, which answered `200` with the whole file — 104 MB for
-  `WebClient.wasm` — so every join after the first paid for it again. The upstream URL carries the
-  client version, so one version's copy of a file never changes: the route now sends its own
-  `ETag` built from that version and answers the check with an empty `304` (measured: 104,059,139
-  bytes → 0). Caching stays `no-cache`, so a browser still picks up a new client immediately; only
-  the body stops being re-sent. The pinned flags get the same treatment (1,452,226 bytes → 0), with
-  the tag taken from a fingerprint of the snapshot itself rather than the version — flags change
-  within a version (kill switches, A/B buckets), so a version tag would have frozen them.
-- **Feed art was more than twice the pixels a card can show.** A card is 208 px wide; the feed asked
-  for 768×432. It now asks for 480×270 — the same image, 36,984 bytes instead of 67,158 — and the
-  game dialog, which is wide enough to show the difference, fetches the 768 art itself when it opens.
-- **The patcher keeps a ledger of applied edits** instead of guessing from a marker in the text.
-  A marker can match text another edit just added, which shipped half a change once (the engine
-  header edit was skipped), and later edits insert into earlier output, so "the anchor is still
-  there" cannot mean "skipped" either. The ledger is keyed by file and marker and is deleted when
-  the build resets the tree, so a second build is a clean no-op. The worker module is named after
-  its content hash, so a deploy that changes only worker code cannot be confused with the last one.
+  `WebClient.wasm` — on every join. The upstream path carries the client version, so the route now
+  sends its own `ETag` and answers the check with an empty `304` (measured 104,059,139 bytes → 0).
+  Caching stays `no-cache`, so a new client is still picked up at once. The pinned flags get the
+  same treatment (1,452,226 bytes → 0), tagged by a fingerprint of the body itself, because flags
+  change within a version and a version tag would have frozen them.
+- **Feed art is now the size a card can show.** A card is 208 px; the feed asked for 768×432 and now
+  asks for 480×270 — the same image, 36,984 bytes instead of 67,158. The game dialog swaps the size
+  in the URL, which the CDN serves from the same hash.
+- **The patcher keeps a ledger of applied edits** and checks it against the tree (exit 68) instead
+  of guessing from markers, which once matched another edit's text and shipped half a change. The
+  build resets the tree and deletes the ledger, so a second build is a clean no-op.
 
 ## On a school Chromebook
 
