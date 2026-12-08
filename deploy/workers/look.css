@@ -52,3 +52,143 @@
 /* A wide row must never turn into a horizontal page scrollbar on a small screen. */
 body:has(.home) { overflow-x: hidden; }
 .home .feed, .home .workspace { min-width: 0; }
+
+/* The dark half of the appearance setting. host.css paints the launcher with fixed light
+   colours, so this restores every surface it owns: the page, the header and rail, cards,
+   the account menu, the three dialogs, and the cloak screen (which lives outside .home).
+   The accent stays whatever the theme picker chose; --accent-soft is mixed toward the dark
+   page instead of restating five theme variants. The engine page is already dark and is
+   not touched. */
+:root[data-appearance="dark"] { background: #0d0f13; }
+:root[data-appearance="dark"] body:has(.home) { background: #0d0f13; }
+:root[data-appearance="dark"] .home {
+  color-scheme: dark; color: #e9ecf1; background: #0d0f13;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, #0d0f13);
+}
+:root[data-appearance="dark"] .top {
+  background: rgba(13, 15, 19, 0.94); border-bottom-color: #232833; box-shadow: none;
+}
+:root[data-appearance="dark"] .sidebar { background: #0d0f13; border-right-color: #232833; }
+:root[data-appearance="dark"] .nav-button { background: #1a1e26; color: #e9ecf1; }
+:root[data-appearance="dark"] .nav-button:not(.active):hover,
+:root[data-appearance="dark"] .sidebar-shortcut:hover,
+:root[data-appearance="dark"] .search-clear:hover,
+:root[data-appearance="dark"] .saved-account:hover:not(:disabled),
+:root[data-appearance="dark"] .account-menu-action:hover,
+:root[data-appearance="dark"] .see-all-friends:hover,
+:root[data-appearance="dark"] .favorite-toggle:hover,
+:root[data-appearance="dark"] .search-suggestion:hover,
+:root[data-appearance="dark"] .search-suggestion:focus-visible { background: #232833; }
+:root[data-appearance="dark"] .nav-button.active { background: var(--accent); color: #fff; }
+:root[data-appearance="dark"] .search { background: #1a1e26; }
+:root[data-appearance="dark"] .search:focus-within { outline-color: #4d7cff; }
+:root[data-appearance="dark"] .search-icon,
+:root[data-appearance="dark"] .search-clear,
+:root[data-appearance="dark"] .search-suggestion-type,
+:root[data-appearance="dark"] .search-suggestion-message,
+:root[data-appearance="dark"] .feed-status,
+:root[data-appearance="dark"] .game .meta { color: #9aa3b2; }
+:root[data-appearance="dark"] .search-suggestions { background: #15181e; border-color: #262b34; }
+:root[data-appearance="dark"] .search-suggestion img,
+:root[data-appearance="dark"] .saved-account img,
+:root[data-appearance="dark"] .friend-avatar,
+:root[data-appearance="dark"] .online-friend-avatar,
+:root[data-appearance="dark"] .dialog-art,
+:root[data-appearance="dark"] .game-badge-list img,
+:root[data-appearance="dark"] .user-dialog-avatar { background: #232833; }
+:root[data-appearance="dark"] .row h2,
+:root[data-appearance="dark"] .results-head h2,
+:root[data-appearance="dark"] .game .name {
+  color: #f2f4f8;
+}
+:root[data-appearance="dark"] .game:focus-visible { outline-color: #f2f4f8; }
+:root[data-appearance="dark"] .currency-balance { border-color: #262b34; color: #e9ecf1; }
+:root[data-appearance="dark"] .favorite-toggle { border-color: #303743; }
+:root[data-appearance="dark"] .account-menu {
+  background: #15181e; border-color: #262b34; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+:root[data-appearance="dark"] .account-menu-note,
+:root[data-appearance="dark"] .account-menu-status { color: #9aa3b2; }
+:root[data-appearance="dark"] .account-menu-action { background: #1f242c; }
+:root[data-appearance="dark"] .theme-picker select { background: #1f242c; border-color: #303743; color: #e9ecf1; }
+:root[data-appearance="dark"] .account-header-content { background: #15181e; }
+:root[data-appearance="dark"] .account-avatar { border-color: #15181e; }
+:root[data-appearance="dark"] .account-header-actions button { background: #232833; }
+:root[data-appearance="dark"] .game-dialog,
+:root[data-appearance="dark"] .user-dialog,
+:root[data-appearance="dark"] .group-dialog { background: #15181e; color: #e9ecf1; }
+:root[data-appearance="dark"] .dialog-meta,
+:root[data-appearance="dark"] .dialog-action-status,
+:root[data-appearance="dark"] .game-badges-status,
+:root[data-appearance="dark"] .game-recommendations-status,
+:root[data-appearance="dark"] .server-status,
+:root[data-appearance="dark"] .server-sort-label,
+:root[data-appearance="dark"] .friend-empty,
+:root[data-appearance="dark"] .friend-identity span,
+:root[data-appearance="dark"] .friend-presence,
+:root[data-appearance="dark"] .user-dialog-username,
+:root[data-appearance="dark"] .user-dialog-presence,
+:root[data-appearance="dark"] .user-dialog-id,
+:root[data-appearance="dark"] .user-profile-created,
+:root[data-appearance="dark"] .user-dialog-status,
+:root[data-appearance="dark"] .profile-avatar-rig,
+:root[data-appearance="dark"] .profile-avatar-status,
+:root[data-appearance="dark"] .profile-games-status,
+:root[data-appearance="dark"] .profile-groups-status,
+:root[data-appearance="dark"] .group-dialog-owner,
+:root[data-appearance="dark"] .group-dialog-shout,
+:root[data-appearance="dark"] .group-roles-status,
+:root[data-appearance="dark"] .group-members-status,
+:root[data-appearance="dark"] .group-dialog-status,
+:root[data-appearance="dark"] .user-profile-counts dt,
+:root[data-appearance="dark"] .group-dialog-counts dt { color: #9aa3b2; }
+:root[data-appearance="dark"] .dialog-description,
+:root[data-appearance="dark"] .group-dialog-description { color: #c6cdd9; }
+:root[data-appearance="dark"] .friend-search-wrap,
+:root[data-appearance="dark"] .friend-filter-wrap,
+:root[data-appearance="dark"] .friend-list > li,
+:root[data-appearance="dark"] .server-list > li,
+:root[data-appearance="dark"] .game-badge-list > li,
+:root[data-appearance="dark"] .profile-avatar-assets > li,
+:root[data-appearance="dark"] .profile-group-list > li,
+:root[data-appearance="dark"] .group-role-list > li,
+:root[data-appearance="dark"] .group-members-list > li,
+:root[data-appearance="dark"] .user-profile-counts > div,
+:root[data-appearance="dark"] .group-dialog-counts > div { background: #1a1e26; border-color: #262b34; }
+:root[data-appearance="dark"] .user-profile-section,
+:root[data-appearance="dark"] .group-dialog-section { border-top-color: #262b34; }
+:root[data-appearance="dark"] .user-dialog-close,
+:root[data-appearance="dark"] .group-dialog-close,
+:root[data-appearance="dark"] .user-dialog-actions button,
+:root[data-appearance="dark"] .profile-emotes li,
+:root[data-appearance="dark"] .server-sort,
+:root[data-appearance="dark"] .load-more { background: #232833; color: #e9ecf1; }
+:root[data-appearance="dark"] .dialog-actions .favorite-toggle { border-color: #303743; }
+
+/* The cloak screen is appended to <body>, not to .home, so it needs its own half. Its
+   --ck-soft comes from the same accent-soft the section above mixed. */
+:root[data-appearance="dark"] dialog#cloak-ui {
+  background: #15181e; color: #e9ecf1; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+:root[data-appearance="dark"] dialog#cloak-ui .ck-head-text p,
+:root[data-appearance="dark"] dialog#cloak-ui h2,
+:root[data-appearance="dark"] dialog#cloak-ui .ck-text small,
+:root[data-appearance="dark"] dialog#cloak-ui .ck-foot p,
+:root[data-appearance="dark"] dialog#cloak-ui .ck-try-note { color: #9aa3b2; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-chip { background: #1f242c; border-color: #303743; color: #c6cdd9; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile { background: #1a1e26; border-color: #303743; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:hover { background: #232833; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:has(input:checked) { background: var(--ck-soft); }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-swatch { background: #232833; color: #9aa3b2; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile:has(input:checked) .ck-swatch { background: #15181e; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-tile-custom input[type="text"] {
+  background: #0f1218; border-color: #303743; color: #e9ecf1;
+}
+:root[data-appearance="dark"] dialog#cloak-ui .ck-x { background: #232833; color: #c6cdd9; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-x:hover { background: #2b323d; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-try { background: #1f242c; border-color: #303743; color: #e9ecf1; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-try:hover { background: #282e38; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-foot { background: #12151b; border-top-color: #232833; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-state { background: #232833; color: #9aa3b2; }
+:root[data-appearance="dark"] dialog#cloak-ui .ck-state.on { background: var(--ck-soft); color: var(--ck-accent); }
+:root[data-appearance="dark"] dialog#cloak-ui kbd { background: #1f242c; border-color: #303743; color: #c6cdd9; }

@@ -61,6 +61,14 @@ grep -q 'nextPageToken' webblox/host.js \
 	|| die "search does not walk the next page — host.js changed upstream?"
 grep -q 'searchGames(query, 120)' webblox/host.js \
 	|| die "the search result limit did not apply"
+grep -q 'src="appearance.js"' webblox/index.html \
+	|| die "the appearance script is not loaded before the stylesheet — index.html changed upstream?"
+test -s webblox/appearance.js \
+	|| die "the appearance script did not get copied"
+grep -q 'id="appearance-select"' webblox/host.js \
+	|| die "the appearance picker did not reach the account menu — host.js changed upstream?"
+grep -q 'data-appearance="dark"' webblox/host.css \
+	|| die "the dark palette did not reach the stylesheet"
 grep -q 'src="cloak.js"' webblox/index.html \
 	|| die "the cloak script is not loaded — index.html changed upstream?"
 test -s webblox/cloak.js \

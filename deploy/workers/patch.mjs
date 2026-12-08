@@ -638,6 +638,31 @@ if (!css.includes(LOOK_MARKER)) {
   applied++;
 }
 
+// Appearance is read in the head, ahead of the stylesheet, so a dark setting cannot paint the
+// light page first. Its picker is a row in the account menu, next to the accent one.
+copyFileSync(fileURLToPath(new URL("./appearance.js", import.meta.url)), `${work}/webblox/appearance.js`);
+edit(
+  "webblox/index.html",
+  '<link rel="stylesheet" href="host.css">',
+  '<script src="appearance.js"></script>\n  <link rel="stylesheet" href="host.css">',
+  'src="appearance.js"',
+);
+edit(
+  "webblox/host.js",
+  '          </label>\n          <button type="button" class="account-menu-action logout-account" hidden>',
+  `          </label>
+          <label class="theme-picker" for="appearance-select">
+            <span><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>Appearance</span>
+            <select id="appearance-select" aria-label="Choose appearance">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
+            </select>
+          </label>
+          <button type="button" class="account-menu-action logout-account" hidden>`,
+  'id="appearance-select"',
+);
+
 // The tab cloak and its panic key ship as their own file the page loads first, so it can
 // hold the tab title from the start and nothing in the fork has to know it exists beyond
 // the one script tag.

@@ -96,12 +96,12 @@ The fixes it applies:
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
 - **Roblox's look, and laptop screens.** The fork followed the machine's dark mode and drew one
-  home row. This page is roblox.com's *app* surface — search, rail, cards — which is light whatever
-  the OS theme is; the dark roblox.com page is its signed-out marketing one, which this is not. So
-  `patch.mjs` deletes the fork's dark palette rather than overriding it, appends
-  `deploy/workers/look.css` for Roblox's blue and the small-screen layout, and renders its own
-  short list and then the three lists `get-sorts` already returns, without repeating a game
-  between rows.
+  home row. This page is roblox.com's *app* surface — search, rail, cards — which is light by
+  default whatever the OS theme is; the dark roblox.com page is its signed-out marketing one, which
+  this is not. So `patch.mjs` deletes the fork's own palette rather than overriding it, appends
+  `deploy/workers/look.css` for Roblox's blue, the small-screen layout and the dark appearance the
+  account menu offers, and renders its own short list and then the three lists `get-sorts` already
+  returns, without repeating a game between rows.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
@@ -215,6 +215,14 @@ bar still shows the host, so it is a convenience for a shared screen rather than
 script is `deploy/workers/cloak.js`; `patch.mjs` copies it into the build and adds one `<script>` tag
 before the launcher, so `host.js` itself is untouched.
 
+## Appearance
+The account menu's **Appearance** row switches the launcher between **Light** (the default), **Dark**,
+and **System**, which follows the machine and keeps following it while the tab is open. The choice is
+stored per browser profile and applied by `deploy/workers/appearance.js`, which runs in the head before
+the stylesheet so a dark page never flashes white on load; the colours are in `look.css` under
+`:root[data-appearance="dark"]`, and the accent picked in **Theme** still applies in either
+appearance. The engine's own loading screen stays dark, because that one is Roblox's.
+
 ## Resolution
 Two things happen without being asked. The engine already draws at the canvas's CSS size times the
 device pixel ratio, so it follows the window, fullscreen and a display-scale change by itself. On top
@@ -288,8 +296,9 @@ all it needs — no extension, no install. What it asks of the machine:
 | Memory | The engine reserves a 2 GiB `WebAssembly.Memory` before its first frame, so a 4 GB Chromebook with many tabs open can fail there. Nothing here can lower that number, and the page deliberately does not try the allocation itself: a probe can be what makes the engine's own request fail. |
 | Network | The relay needs WebSocket upgrades and outbound TLS to Roblox. Most school filters block both, and `*.trycloudflare.com` is commonly blocked outright. |
 
-What this build does for a machine like that: the launcher stays light whatever the OS theme is
-(roblox.com's app surface is light; only its signed-out landing page is dark), the rail collapses to
+What this build does for a machine like that: the launcher defaults to light whatever the OS theme is
+(roblox.com's app surface is light; only its signed-out landing page is dark) and offers Dark and
+System in the account menu, the rail collapses to
 a horizontal strip at 1024 px so a 1024×600 screen keeps a full-width feed, nothing scrolls
 sideways, hover-only reveals are always shown on touch, and the Worker pins the engine's graphics
 quality to its lowest level — `DFIntDebugFRMQualityLevelOverride` 1, which Roblox documents as
