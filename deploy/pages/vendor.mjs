@@ -5,7 +5,7 @@
 // GitHub Pages serves static files only, so the proxy's service worker, rewriter
 // (WASM), controller and transport are committed by the deploy workflow's build,
 // not by a server. pages/vendor is gitignored; versions live in package.json.
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,9 +31,5 @@ for (const [name, from, to] of files) {
   await cp(join(here, "node_modules", name, from), target);
 }
 
-const versions = Object.entries(pkg.dependencies)
-  .map(([name, version]) => `${name}@${version}`)
-  .join("\n");
-await writeFile(join(out, "VERSIONS.txt"), `${versions}\n`);
 console.log(`vendored ${files.length} files into pages/vendor`);
-console.log(versions.split("\n").map((line) => `  ${line}`).join("\n"));
+console.log(Object.entries(pkg.dependencies).map(([name, version]) => `  ${name}@${version}`).join("\n"));

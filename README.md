@@ -148,8 +148,12 @@ reachable at a `github.io` address instead of this deployment's. Nothing is host
 Pages or Render.
 
 ```bash
+cd deploy/pages && bun install && bun vendor.mjs && cd ../..
 bun deploy/pages/serve.mjs            # http://127.0.0.1:8899/ — the published site, locally
 ```
+
+The vendor step is what the Pages workflow runs: it copies the pinned Scramjet browser files
+into `pages/vendor`, which is generated and gitignored, so a fresh clone has none until it runs.
 
 How it is put together:
 
@@ -157,9 +161,12 @@ How it is put together:
   also what makes the page cross-origin isolated), then create a Scramjet frame on
   `https://weblox-wsvesr.freebuff.site/blox/` and leave it filling the window under a one-line bar.
 - **`pages/sw.js`** — Scramjet's routing, plus the `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: credentialless` headers on every response it serves. Pages cannot
-  set headers, and without them the mirror's engine gets no `SharedArrayBuffer`; a service worker
-  can supply them, which is what makes the engine possible on a static host at all.
+  `Cross-Origin-Embedder-Policy: credentialless` headers on every **HTML document** it serves. Pages
+  cannot set headers, and without them the mirror's engine gets no `SharedArrayBuffer`; a service
+  worker can supply them, which is what makes the engine possible on a static host at all. Other
+  responses are left alone — isolation is a document policy, and rebuilding every image through the
+  worker only makes them slower. `credentialless` also replaces the mirror's own `require-corp`,
+  which would block third-party images inside the proxied page.
 - **`pages/config.js`** — the target and the Wisp relay. `?wisp=wss://…` overrides the relay for a
   test without editing the file.
 - **`deploy/pages/`** — the pinned Scramjet packages (`bun install && bun vendor.mjs`, run by the
@@ -172,6 +179,10 @@ How it is put together:
 `https://<user>.github.io/weblox-vps/`; the shell derives its proxy prefix from the page's own path,
 so a project site works without a custom domain. Pages on a **private** repository needs a plan that
 allows it; on a free account, copy `pages/` to a public repository instead.
+
+On the first published load, confirm the host serves `vendor/scramjet/scramjet.wasm` as
+`application/wasm` — the rewriter will not instantiate from any other type, and a static host with a
+wrong MIME table fails only at boot, on that origin.
 
 **The relay.** The shell's transport reaches the network through a Wisp server, and the mirror's own
 `/wisp/` cannot be it: that relay runs in the same Worker as the page it would fetch, and a Worker's
