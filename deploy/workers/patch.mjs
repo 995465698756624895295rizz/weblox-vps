@@ -255,6 +255,7 @@ edit(
   const seen = new Set(curated.map((game) => game.universeId));
   const raw = [];
   let token = "";
+  let answered = 0;
   // Roblox answers forty games per page and hands back a token for the next, which the old
   // version never asked for: a search found thirty games however many matched.
   for (let page = 0; page < 4 && curated.length + raw.length < limit; page += 1) {
@@ -262,9 +263,11 @@ edit(
     let search;
     try {
       search = await robloxJson(\`https://apis.roblox.com/search-api/omni-search?\${params}\`);
+      answered += 1;
     } catch (error) {
-      // Keep the pages that answered. Only fail when nothing at all came back.
-      if (!curated.length && !raw.length) throw error;
+      // A failed page costs that page. A search that got no page at all failed, even when the
+      // short list has a match: one or two cards would look like the whole answer.
+      if (!answered) throw error;
       break;
     }
     for (const group of search.searchResults ?? []) {
@@ -295,7 +298,16 @@ edit(
   for (const game of results) game.thumb = thumbs.get(game.universeId) ?? null;
   return results;
 }`,
-  "Keep the pages that answered",
+  "one or two cards would look like the whole answer",
+);
+
+// The short-list row is fetched alongside the feed rather than after it, so its two requests
+// never sit in front of the first card.
+edit(
+  "webblox/host.js",
+  "async function homeRows() {\n  const response = await robloxJson(",
+  "async function homeRows() {\n  const curatedPending = curatedRow();\n  const response = await robloxJson(",
+  "const curatedPending = curatedRow();",
 );
 
 // The quick suggestions fire on every keystroke, so they keep one page and skip the short list.
@@ -358,7 +370,7 @@ async function curatedRow() {
 // Tycoon above Roblox's actual top result for "the".
 const CURATED_STOP_WORDS = new Set([
   "the", "and", "for", "you", "your", "with", "from", "this", "that", "game", "games",
-  "fun", "best", "play", "free", "roblox", "new", "2026",
+  "fun", "best", "play", "free", "roblox", "new",
 ]);
 
 // A query has to name the game, not be a piece of a word inside its title: the start of the
@@ -508,6 +520,7 @@ edit(
   };
 }`,
   `async function publicTrendingRows() {
+  const curatedPending = curatedRow();
   const params = new URLSearchParams({ sessionId: crypto.randomUUID() });
   const response = await robloxJson(\`https://apis.roblox.com/explore-api/v1/get-sorts?\${params}\`);
   const seen = new Set();
@@ -658,7 +671,7 @@ edit(
   };`,
   `  // The same game must not appear twice on one screen. "Good games" goes first, so the
   // feed's own rows give up anything it already shows.
-  const curated = await curatedRow();
+  const curated = await curatedPending;
   const curatedIds = new Set(curated.games.map((game) => game.universeId));
   return {
     continueList: buildGames(continueItems),
@@ -691,7 +704,7 @@ edit(
       })),
     }))
     .filter((row) => row.games.length);`,
-  `  const curated = await curatedRow();
+  `  const curated = await curatedPending;
   const curatedIds = new Set(curated.games.map((game) => game.universeId));
   return [
     curated,

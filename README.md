@@ -99,8 +99,9 @@ The fixes it applies:
   home row. This page is roblox.com's *app* surface — search, rail, cards — which is light whatever
   the OS theme is; the dark roblox.com page is its signed-out marketing one, which this is not. So
   `patch.mjs` deletes the fork's dark palette rather than overriding it, appends
-  `deploy/workers/look.css` for Roblox's blue and the small-screen layout, and renders the first
-  three lists `get-sorts` already returns without repeating a game between rows.
+  `deploy/workers/look.css` for Roblox's blue and the small-screen layout, and renders its own
+  short list and then the three lists `get-sorts` already returns, without repeating a game
+  between rows.
 
 **What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
@@ -260,14 +261,18 @@ reports `{scale, fps, engine, pinned}`.
 
 Search used to return one page: Roblox answers forty games per page and hands back a token for the
 next, which the launcher never asked for, so a query found thirty games however many matched. It now
-walks up to four pages — 120 results, measured at about 1.8 s.
+walks up to four pages — 120 results, measured at about 1.8 s — and keeps the pages that answered if
+one fails, failing outright only when none did.
 
 The first row on the home page, **Good games**, is this repository's own short list
 (`deploy/workers/games.json`): 26 well-known experiences, injected into `host.js` at build time, so
 a clone and a build reproduce the same page. Names, creators and player counts come from Roblox's
 games API on load, so the row stays current while the list stays versioned; the build refuses to run
 with fewer than 20 entries or without the injected array. A search that names one of them puts the
-real game first, because Roblox's ranking mixes clones and event re-uploads in beside it.
+real game first, because Roblox's ranking mixes clones and event re-uploads in beside it. The match
+has to start the name or one of its words — `doors`, `blox`, `pet`, `natural disaster` — and words
+that say nothing about a game (`the`, `game`, `fun`, `roblox`) are ignored, so `the` still leads with
+Roblox's own first result.
 
 ## On a school Chromebook
 
@@ -286,7 +291,7 @@ What this build does for a machine like that: the launcher stays light whatever 
 a horizontal strip at 1024 px so a 1024×600 screen keeps a full-width feed, nothing scrolls
 sideways, hover-only reveals are always shown on touch, and the Worker pins the engine's graphics
 quality to its lowest level — `DFIntDebugFRMQualityLevelOverride` 1, which Roblox documents as
-quality level 1. Measured at 1024×600 in this browser: three home rows with no repeated games, no
+quality level 1. Measured at 1024×600 in this browser: four home rows with no repeated games, no
 horizontal scroll, and Dungeon Quest still reached its title screen with the canvas at the full
 1024×600.
 
