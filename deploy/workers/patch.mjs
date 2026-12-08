@@ -14,6 +14,16 @@ if (!work) {
 
 let applied = 0;
 
+// Which edits have already run on this tree. A marker alone cannot answer that: later edits
+// insert into what earlier ones produced, and one edit's marker was once a fragment of
+// another's replacement, so the edit read as applied and was silently skipped. The ledger is
+// keyed by file and marker and removed by build.sh whenever the tree is reset.
+const stateFile = `${work}/.patch-applied.json`;
+let state = {};
+try {
+  state = JSON.parse(readFileSync(stateFile, "utf8"));
+} catch {}
+
 // The relay's protocol lives in this repo (wisp-core.ts) and is copied into the
 // fork with its Workers adapter, so the build and deploy/local/run.mjs drive one
 // implementation instead of two hand-kept copies.
@@ -31,16 +41,9 @@ const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
 
 function edit(rel, find, replace, marker) {
   const file = `${work}/${rel}`;
+  const key = `${rel}::${marker}`;
+  if (state[key]) return; // already applied by an earlier run
   const src = readFileSync(file, "utf8");
-  if (src.includes(marker)) {
-    // The marker is a fragment of what this edit adds; if the source it replaces is still
-    // there, the marker matched something else and the edit was silently skipped.
-    if (src.includes(find)) {
-      console.error(`[patch] the marker matched but the edit is unapplied in ${rel}:\n${find}`);
-      process.exit(67);
-    }
-    return; // already applied
-  }
   let from = find;
   let to = replace;
   if (!src.includes(from)) {
@@ -52,6 +55,8 @@ function edit(rel, find, replace, marker) {
     to = crlf(replace);
   }
   writeFileSync(file, src.replace(from, to));
+  state[key] = true;
+  writeFileSync(stateFile, JSON.stringify(state));
   applied++;
 }
 
@@ -90,13 +95,30 @@ copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/c
 // changes and this route can answer the check itself.
 edit(
   "src/engine.ts",
-  'const PREFIX = "/blox/engine/";',
-  'const PREFIX = "/blox/engine/";\n' +
-    "// A rejoin within five minutes reads the engine from the browser cache without asking;\n" +
-    "// after that the tag below makes the check an empty 304. Five minutes matches the\n" +
-    "// client-version cache in engineVersion(), so a new client is never hidden for longer.\n" +
-    'const ENGINE_CACHE = "public, max-age=300";',
-  'const ENGINE_CACHE = "public, max-age=300";',
+  "let cachedVersion: { upload: string; at: number } | null = null;",
+  `// The browser's check, answered without the body: the upstream response to it is a 200
+// with the whole file (104 MB for WebClient.wasm), not a 304.
+function notModified(request: Request, tag: string): Response | null {
+  const sent = request.headers.get("if-none-match");
+  if (!sent || !sent.split(",").some((entry) => entry.trim() === tag)) return null;
+  return new Response(null, {
+    status: 304,
+    headers: isolated({ "cache-control": "no-cache", etag: tag }),
+  });
+}
+
+// FNV-1a: enough to tell two settings snapshots apart, and no crypto call to await.
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+let cachedVersion: { upload: string; at: number } | null = null;`,
+  "function notModified(",
 );
 
 edit(
@@ -114,22 +136,17 @@ edit(
       cf: { cacheTtl: 86400, cacheEverything: true },
     });`,
   `    const upload = await engineVersion(env);
-    // The version is in the upstream URL, so one version's copy of a file never changes,
-    // and a tag built from it can be answered here instead of upstream.
+    // The version is in the upstream URL, so one version's copy of a file never changes and
+    // a tag built from it can be answered here.
     const tag = \`"\${upload}-\${relative}"\`;
-    const sent = request.headers.get("if-none-match");
-    if (sent && sent.split(",").some((entry) => entry.trim() === tag)) {
-      return new Response(null, {
-        status: 304,
-        headers: isolated({ "cache-control": ENGINE_CACHE, etag: tag }),
-      });
-    }
+    const unchanged = notModified(request, tag);
+    if (unchanged) return unchanged;
     const upstreamUrl = \`\${CDN}/\${upload}-RobloxWebClient/\${encodeURI(relative)}\`;
     const upstream = await fetch(upstreamUrl, {
       method: request.method,
       cf: { cacheTtl: 86400, cacheEverything: true },
     });`,
-  "a tag built from it can be answered here instead of upstream",
+  "const unchanged = notModified(request, tag);",
 );
 
 edit(
@@ -140,17 +157,18 @@ edit(
       const v = upstream.headers.get(h);
       if (v) out[h] = v;
     }`,
-  `      // Not the upstream ETag: the browser checks against the tag built from the version,
-      // which this route answers without asking upstream for the body.
-      "cache-control": ENGINE_CACHE,
+  `      // Not the upstream ETag: the browser checks against the tag above, which this route
+      // answers without asking upstream for the body.
+      "cache-control": "no-cache",
       etag: tag,
     };`,
-  // Not `"cache-control": ENGINE_CACHE,` on its own: the 304 branch above already has
-  // that on one line, so it would read as applied and this replacement would be skipped.
-  '"cache-control": ENGINE_CACHE,\n      etag: tag,',
+  `"cache-control": "no-cache",
+      etag: tag,`,
 );
 
-// Pinned flags change only with the client version, so they get the same treatment.
+// Pinned flags are fetched on every engine start; a body that has not changed gets the same
+// treatment. The tag is the snapshot, not the version, so a flag Roblox flips mid-version
+// still arrives.
 edit(
   "src/engine.ts",
   '    if (relative === "PinnedFlags.json") return await pinnedFlags(env);',
@@ -161,27 +179,42 @@ edit(
 edit(
   "src/engine.ts",
   `async function pinnedFlags(env: EngineEnv): Promise<Response> {
-  const upload = await engineVersion(env);`,
+  const upload = await engineVersion(env);
+  const res = await fetch(FLAGS_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
+  if (!res.ok) throw new Error(\`flags: HTTP \${res.status}\`);
+  const flags = (await res.json()) as { applicationSettings?: Record<string, unknown> };
+  if (!flags.applicationSettings) throw new Error("flags response has no applicationSettings");
+  return new Response(
+    JSON.stringify({
+      engine: upload,
+      pinnedAt: new Date().toISOString(),
+      applicationSettings: { ...flags.applicationSettings, [DEFAULT_GRAPHICS_QUALITY_FLAG]: "1" },
+    }),
+    { headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache" }) },
+  );
+}`,
   `async function pinnedFlags(request: Request, env: EngineEnv): Promise<Response> {
   const upload = await engineVersion(env);
-  // Pinned per client version, so a rejoin asks for the same settings and gets an empty
-  // 304 instead of the whole document.
-  const flagsTag = \`"\${upload}-PinnedFlags"\`;
-  const sentFlags = request.headers.get("if-none-match");
-  if (sentFlags && sentFlags.split(",").some((entry) => entry.trim() === flagsTag)) {
-    return new Response(null, {
-      status: 304,
-      headers: isolated({ "cache-control": "no-cache", etag: flagsTag }),
-    });
-  }`,
-  '-PinnedFlags"',
-);
-
-edit(
-  "src/engine.ts",
-  '{ headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache" }) },',
-  '{ headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag }) },',
-  '"content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag',
+  const res = await fetch(FLAGS_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
+  if (!res.ok) throw new Error(\`flags: HTTP \${res.status}\`);
+  const flags = (await res.json()) as { applicationSettings?: Record<string, unknown> };
+  if (!flags.applicationSettings) throw new Error("flags response has no applicationSettings");
+  const applicationSettings = {
+    ...flags.applicationSettings,
+    [DEFAULT_GRAPHICS_QUALITY_FLAG]: "1",
+  };
+  // The tag is the snapshot, not the version: these settings change within a client version,
+  // and a version tag would hide a kill switch or an A/B bucket for its whole lifetime while
+  // the pinnedAt stamp claimed the snapshot was fresh.
+  const flagsTag = \`"\${upload}-\${fingerprint(JSON.stringify(applicationSettings))}"\`;
+  const unchanged = notModified(request, flagsTag);
+  if (unchanged) return unchanged;
+  return new Response(
+    JSON.stringify({ engine: upload, pinnedAt: new Date().toISOString(), applicationSettings }),
+    { headers: isolated({ "content-type": MIME.json!, "cache-control": "no-cache", etag: flagsTag }) },
+  );
+}`,
+  "fingerprint(JSON.stringify(applicationSettings))",
 );
 
 // A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:
@@ -214,17 +247,20 @@ edit(
       image.alt = "";
       image.src = game.thumb;
       dialogArt.append(image);
+      const dialog = dialogArt.closest("dialog");
       const dialogUniverse = game.universeId ? String(game.universeId) : null;
-      if (dialogUniverse) {
+      // Search results already carry the large art, and a dialog that closes before this runs
+      // should not pay for 67 KB it will never show.
+      if (dialog?.open && dialogUniverse && !game.thumb.includes("/768/")) {
         void gameThumbs([dialogUniverse], "768x432")
           .then((large) => {
             const url = large.get(dialogUniverse);
-            if (url && selectedGame === game) image.src = url;
+            if (url && dialog.open && selectedGame === game) image.src = url;
           })
           .catch(() => {});
       }
     }`,
-  "gameThumbs([dialogUniverse]",
+  '!game.thumb.includes("/768/")',
 );
 
 // A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with

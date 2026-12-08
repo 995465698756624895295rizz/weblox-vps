@@ -31,6 +31,13 @@ else
 fi
 git -C "${WORK_DIR}" checkout --quiet --detach "${FORK_COMMIT}" \
 	|| die "cannot check out ${FORK_COMMIT}"
+# The patch below edits the tree in place, so a reused clone is reset first: a second build
+# on a patched tree would otherwise run against edits from the last one.
+git -C "${WORK_DIR}" reset --hard --quiet "${FORK_COMMIT}" \
+	|| die "cannot reset ${WORK_DIR} to ${FORK_COMMIT}"
+# The reset does not touch untracked files, and the ledger of applied edits is one: left in
+# place it would claim edits the reset just undid.
+rm -f "${WORK_DIR}/.patch-applied.json"
 log "fork at $(git -C "${WORK_DIR}" rev-parse --short HEAD)"
 
 cd "${WORK_DIR}"
@@ -57,12 +64,14 @@ grep -q 'src="resolution.js"' webblox/index.html \
 	|| die "the resolution script is not loaded — index.html changed upstream?"
 test -s webblox/resolution.js \
 	|| die "the resolution script did not get copied"
-grep -q 'ENGINE_CACHE' src/engine.ts \
-	|| die "the engine cache header did not apply — engine.ts changed upstream?"
+grep -q 'function notModified(' src/engine.ts \
+	|| die "the 304 helper did not apply — engine.ts changed upstream?"
 grep -q 'etag: tag,' src/engine.ts \
 	|| die "the engine response still carries the upstream ETag — the header edit was skipped"
 grep -q 'etag: flagsTag' src/engine.ts \
 	|| die "the flags response carries no ETag — the header edit was skipped"
+grep -q 'fingerprint(JSON.stringify(applicationSettings))' src/engine.ts \
+	|| die "the flags tag is not the snapshot — a version tag would freeze live settings"
 grep -q 'size=${size}' webblox/host.js \
 	|| die "the feed thumbnail size did not apply — host.js changed upstream?"
 grep -q 'gameThumbs(\[dialogUniverse\]' webblox/host.js \
