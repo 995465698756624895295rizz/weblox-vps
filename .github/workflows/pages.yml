@@ -1,0 +1,50 @@
+name: Pages
+
+# Publishes the static Scramjet shell in pages/. GitHub Pages runs no server, so the
+# workflow vendors the pinned Scramjet browser files into pages/vendor first.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pages/**"
+      - "deploy/pages/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Vendor the Scramjet client
+        working-directory: deploy/pages
+        run: |
+          bun install --frozen-lockfile
+          bun vendor.mjs
+      - name: Check the shell's files are present
+        run: |
+          test -s pages/vendor/scramjet/scramjet.wasm
+          test -s pages/vendor/controller/controller.sw.js
+          test -s pages/vendor/clients/libcurl-client.js
+          test -s pages/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Weblox</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: #f2f4f5; color: #191b1f;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px;
+    height: 40px; padding: 0 12px;
+    background: #fff; border-bottom: 1px solid #e5e7eb;
+    flex: none;
+  }
+  header .mark {
+    display: grid; place-items: center;
+    width: 22px; height: 22px; border-radius: 6px;
+    background: #00a2ff; color: #fff; font-weight: 800; font-size: 13px;
+  }
+  header .name { font-weight: 700; letter-spacing: .2px; }
+  header .state { display: flex; align-items: center; gap: 7px; color: #5b5f6b; font-size: 13px; min-width: 0; }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: #c3c7cf; flex: none; }
+  header .dot.busy { background: #f0a33c; }
+  header .dot.ok { background: #1f9d55; }
+  header .dot.bad { background: #d64545; }
+  header .state span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  header button {
+    height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: #f2f3f5; color: inherit; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  header button:hover { background: #e6e7ea; }
+  main { position: relative; flex: 1; min-height: 0; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+  #boot {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: #f2f4f5; text-align: center; padding: 24px;
+  }
+  #boot .card { max-width: 460px; }
+  #boot h1 { font-size: 20px; margin: 0 0 8px; }
+  #boot p { margin: 0; color: #5b5f6b; }
+  #boot code { display: block; margin-top: 12px; font-size: 12px; color: #8a8f99; word-break: break-word; }
+  body.ready #boot { display: none; }
+  body.failed #boot { display: grid; }
+  body.failed .dot { background: #d64545; }
+</style>
+<script src="config.js"></script>
+<script src="vendor/scramjet/scramjet.js"></script>
+<script src="vendor/controller/controller.api.js"></script>
+<script src="vendor/utils/scramjet-utils.js"></script>
+<script src="vendor/clients/libcurl-client.js"></script>
+</head>
+<body>
+<header>
+  <div class="mark">W</div>
+  <div class="name">Weblox</div>
+  <div class="state"><i class="dot busy" id="dot"></i><span id="state">Starting the proxy…</span></div>
+  <div class="spacer"></div>
+  <button id="reload" type="button" title="Reload the embedded page">Reload</button>
+</header>
+<main>
+  <iframe id="frame" title="Weblox, proxied" allow="fullscreen; gamepad; autoplay; clipboard-read; clipboard-write"></iframe>
+  <div id="boot">
+    <div class="card">
+      <h1 id="boot-title">Loading Weblox…</h1>
+      <p id="boot-text">Starting the proxy worker and the relay.</p>
+      <code id="boot-detail"></code>
+    </div>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

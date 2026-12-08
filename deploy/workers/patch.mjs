@@ -393,6 +393,18 @@ async function gameThumbs(universeIds) {`,
 );
 
 
+// Card art used to be the CDN URL, which the page's own service worker intercepted. A proxied
+// copy has no such worker (Scramjet owns the scope), and asking the CDN for 88 images over the
+// proxy's own transport left every one of them pending. /cdnfetch is the route this deployment
+// already serves thumbnails from, so the URLs point at it directly: same-origin everywhere, and
+// it is a plain fetch rather than an image stream through the relay.
+edit(
+  "webblox/host.js",
+  `    const image = entry.thumbnails?.find((thumb) => thumb.state === "Completed" && thumb.imageUrl);\n    if (image) map.set(String(entry.universeId), image.imageUrl);`,
+  `    const image = entry.thumbnails?.find((thumb) => thumb.state === "Completed" && thumb.imageUrl);\n    // Through /cdnfetch, so the bytes come from this deployment's own route whether the page\n    // is served here or proxied by another origin.\n    if (image) map.set(String(entry.universeId), \`\${location.origin}/cdnfetch?url=\${encodeURIComponent(image.imageUrl)}\`);`,
+  "/cdnfetch?url=\${encodeURIComponent(image.imageUrl)}",
+);
+
 // A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:
 // 36,984 bytes per image instead of 67,158. The dialog is wide enough to show the
 // difference, and the CDN serves both sizes off the same hash, so it swaps the size in the
@@ -418,13 +430,15 @@ edit(
       image.src = game.thumb;
       // Same image, drawn larger: the feed carries 480x270 for a 208 px card, and the CDN
       // serves the 768x432 render of the same hash. If that size is missing, fall back.
-      if (game.thumb.includes("/480/270/")) {
-        image.src = game.thumb.replace("/480/270/", "/768/432/");
+      // The thumb is /cdnfetch?url=…, so the size is in the encoded URL, not the path.
+      const small = "%2F480%2F270%2F";
+      if (game.thumb.includes(small)) {
+        image.src = game.thumb.replace(small, "%2F768%2F432%2F");
         image.addEventListener("error", () => { image.src = game.thumb; }, { once: true });
       }
       dialogArt.append(image);
     }`,
-  'game.thumb.replace("/480/270/", "/768/432/")',
+  'game.thumb.replace(small, "%2F768%2F432%2F")',
 );
 
 // A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with
@@ -751,4 +765,36 @@ edit(
   ].filter((row) => row.games.length);`,
   "!curatedIds.has(String(game.universeId))",
 );
+// Served through Scramjet — the GitHub Pages shell — the proxy's worker is the only
+// service worker this origin can have. The launcher registered its own and threw when
+// it could not, which left the page at "Starting…"; the proxy carries every request the
+// relay would have, so the page skips its own worker and boots without one.
+edit(
+  "webblox/host.js",
+  `navigator.serviceWorker.addEventListener("message", async (event) => {`,
+  `// A proxied copy of this page has no worker of its own: Scramjet's owns the scope and
+// carries the engine's traffic, so there is nothing here to listen to.
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", async (event) => {`,
+  "if (navigator.serviceWorker) navigator.serviceWorker.addEventListener",
+);
+
+edit(
+  "webblox/host.js",
+  `navigator.serviceWorker.startMessages();`,
+  `navigator.serviceWorker?.startMessages();`,
+  "serviceWorker?.startMessages()",
+);
+
+edit(
+  "webblox/host.js",
+  `async function controlled() {
+  if (!("serviceWorker" in navigator)) throw new Error("This browser has no service worker support.");`,
+  `async function controlled() {
+  // Behind a proxy there is no worker of our own to register, and none is needed: the
+  // proxy's transport already rewrites and carries every request this page makes.
+  if (!navigator.serviceWorker) return;
+  if (!("serviceWorker" in navigator)) throw new Error("This browser has no service worker support.");`,
+  "if (!navigator.serviceWorker) return;",
+);
+
 console.log(`[patch] applied ${applied} edit(s)`);

@@ -28,3 +28,4 @@ desktop.ini
 
 # Site deploy staging (built assets, not source)
 deploy-artifacts/
+pages/vendor/

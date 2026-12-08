@@ -62,6 +62,10 @@ grep -q 'nextPageToken' webblox/host.js \
 	|| die "search does not walk the next page — host.js changed upstream?"
 grep -q 'searchGames(query, 120)' webblox/host.js \
 	|| die "the search result limit did not apply"
+grep -q 'if (!navigator.serviceWorker) return;' webblox/host.js \
+	|| die "the proxied-page worker guard did not apply — host.js changed upstream?"
+grep -q 'if (navigator.serviceWorker) navigator.serviceWorker.addEventListener' webblox/host.js \
+	|| die "the relay-listener guard did not apply — host.js changed upstream?"
 grep -q 'src="appearance.js"' webblox/index.html \
 	|| die "the appearance script is not loaded before the stylesheet — index.html changed upstream?"
 test -s webblox/appearance.js \
@@ -94,8 +98,10 @@ grep -q 'fingerprint(body)' src/engine.ts \
 	|| die "a timestamp is back in the flags body, so its tag cannot describe the bytes"
 grep -q 'size=480x270' webblox/host.js \
 	|| die "the feed thumbnail size did not apply — host.js changed upstream?"
-grep -q 'game.thumb.replace("/480/270/", "/768/432/")' webblox/host.js \
+grep -q 'game.thumb.replace(small, "%2F768%2F432%2F")' webblox/host.js \
 	|| die "the dialog art upgrade did not apply — host.js changed upstream?"
+grep -q '/cdnfetch?url=${encodeURIComponent(image.imageUrl)}' webblox/host.js \
+	|| die "the thumbnail route did not apply — host.js changed upstream?"
 grep -q 'CHALLENGE_CAPTCHA' webblox/host.js \
 	|| die "the sign-in copy did not apply — host.js changed upstream?"
 grep -q 'The description could not be loaded here.' webblox/host.js \
