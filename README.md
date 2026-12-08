@@ -117,7 +117,12 @@ scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#reac
 stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame: a
 browser that cannot grant it ends at "Unable to start Roblox". The page does not reserve that
 memory itself to test for it: a reservation outlives the object, so a test can be what makes the
-engine's own allocation fail. Nothing stands between a visit and the engine's attempt. Joining an experience completes through the local runner; through this origin it has not been tried with a pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above, or the quick tunnel under “Run it on this machine”, is how a public address gets a relay that leaves from an ordinary connection; this origin's relay leaves from Cloudflare's, and that is the difference.
+engine's own allocation fail. Nothing stands between a visit and the engine's attempt.
+
+Joining an experience completes through the local runner; through this origin it has not been tried
+with a pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above, or the
+quick tunnel under “Run it on this machine”, is how a public address gets a relay that leaves from
+an ordinary connection; this origin's relay leaves from Cloudflare's, and that is the difference.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /

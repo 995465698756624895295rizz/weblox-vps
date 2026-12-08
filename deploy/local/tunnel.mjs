@@ -20,10 +20,11 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.trycloudflare\.com/i;
 const START_TIMEOUT_MS = 45_000;
 const REACH_TIMEOUT_MS = 90_000;
-// Cloudflare answers a second quick tunnel from the same network with this.
+// Cloudflare rate-limits quick tunnel creation from one address with this.
 const QUOTA_RE = /429|Tunnelstore request failed/i;
-// The only kind of failure a different transport can fix.
-const DIAL_RE = /quic|failed to dial|edge/i;
+// The only kind of failure a different transport can fix. Matched against error
+// lines alone: a start that works still names QUIC and the edge on every INFO line.
+const DIAL_RE = /failed to dial|unable to establish connection/i;
 
 const log = (message) => console.log(`\x1b[1;34m[weblox]\x1b[0m ${message}`);
 const fail = (message) => {
@@ -75,7 +76,10 @@ function start(protocol) {
   const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 
   let output = "";
-  const tail = () => output.trim().split(/\r?\n/).slice(-8).join("\n");
+  const lines = () => output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const tail = () => lines().slice(-8).join("\n");
+  // Only cloudflared's error lines say a transport failed.
+  const errors = () => lines().filter((line) => /\bERR\b|error=|fatal/i.test(line)).join("\n");
   // Registered here, not by the caller: the edge is polled below for up to 90 s and
   // an exit that happens in that window must still be observable afterwards.
   const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code ?? 0)));
@@ -85,6 +89,12 @@ function start(protocol) {
       () => reject(new Error(`no address after ${START_TIMEOUT_MS / 1000}s`)),
       START_TIMEOUT_MS,
     );
+    // A binary that exists but cannot run prints nothing at all: without this the
+    // only report would be that 45 s timeout.
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(new Error(`could not run ${binary}: ${error.message}`));
+    });
     const scan = (chunk) => {
       output = (output + chunk).slice(-8000);
       const hit = output.match(URL_RE);
@@ -100,7 +110,7 @@ function start(protocol) {
     });
   });
 
-  return { child, url, exited, tail };
+  return { child, url, exited, tail, errors };
 }
 
 // A rate-limit refusal is not something another protocol fixes: cloudflared answers
@@ -112,16 +122,16 @@ async function open() {
     return { ...attempt, address: await attempt.url };
   } catch (error) {
     attempt.child.kill();
-    const tail = attempt.tail();
-    if (QUOTA_RE.test(tail)) {
-      console.error(tail);
+    const problems = attempt.errors();
+    if (QUOTA_RE.test(problems)) {
+      console.error(problems);
       fail(
         "Cloudflare rate-limited quick tunnel creation (HTTP 429). It clears in a minute or two;"
           + " repeatedly restarting this script is what causes it.",
       );
     }
-    if (!DIAL_RE.test(tail)) {
-      console.error(tail);
+    if (!DIAL_RE.test(problems)) {
+      console.error(attempt.tail());
       fail(error instanceof Error ? error.message : String(error));
     }
     log(`${error instanceof Error ? error.message : String(error)}; QUIC is blocked here, retrying over HTTP/2`);
