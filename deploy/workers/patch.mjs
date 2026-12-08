@@ -108,11 +108,9 @@ edit(
   "Roblox wants an extra check this mirror cannot show",
 );
 
-// There is deliberately no test of the engine's 2 GiB WebAssembly allocation.
-// Any test has to make that reservation itself, and the reservation outlives the
-// object on this browser: a probe followed by the engine's own allocation failed
-// where the allocation alone succeeded. Trying first and letting the engine's
-// dialog speak is the only check that cannot cause the failure it reports.
+// There is deliberately no test of the engine's 2 GiB WebAssembly allocation: a
+// probe has to make that reservation itself, so it can fail where the engine's own
+// allocation would have succeeded. See the README for the measurements.
 
 // The prompt offered a proxy browser the page does not have, and a proxy sign-in that
 // this host cannot serve. Say what the form actually does.

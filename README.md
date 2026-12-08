@@ -79,9 +79,11 @@ The fixes it applies:
 - **Analytics beacon.** Cloudflare injects its beacon into the served HTML, and the service worker
   relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
   build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
-- **Relay sockets.** Upstream's relay is used unchanged. A version that queued streams past the
-  Worker's outbound-socket cap was tried and reverted: it did not make sign-in work, and upstream's
-  fail-fast relay is less code to own.
+- **Relay sockets.** The protocol lives in `deploy/workers/wisp-core.ts`; the build installs it with
+  `wisp-adapter.ts` as the fork's `src/wisp.ts`, and the local runner drives the same core over
+  `Bun.connect`, so framing, the allowlist and the close reasons have one owner. A version that
+  queued streams past the Worker's outbound-socket cap was tried and reverted: it did not make
+  sign-in work.
 - **Thumbnails.** `deploy/workers/cdn.ts` adds a `/cdnfetch` route and the service worker sends
   `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
   thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
@@ -144,10 +146,10 @@ exercises the same session logic the deployment does. Engine files come from Rob
 source the Worker streams, so nothing from the deployment runs on this origin; the relay only ever
 leaves this machine for the Roblox hosts the Worker relay also allows. Signing in on the launcher and
 the session check after a reload were verified here, and a join now completes: place 920587237
-reached its server, ran its loading steps through `House` to `Done`, and removed its loading screen.
-Rendering is what this desktop's embedded browser cannot do — its D3D12 device fails with
-`E_OUTOFMEMORY` on the first pipeline it creates — so play in Chrome or Edge with hardware
-acceleration.
+reached its server, ran its loading steps through `House` to `Done`, removed its loading screen and
+kept running (ticks and 500 ms heartbeats a minute later). One earlier attempt lost its D3D12 device
+with `E_OUTOFMEMORY` and froze that tab; reload if a tab does that, and prefer a browser with
+hardware acceleration when one is available.
 
 ---
 
