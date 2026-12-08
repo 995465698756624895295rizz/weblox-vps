@@ -18,18 +18,20 @@
   const params = new URLSearchParams(location.search);
   const requested = params.get("scale");
   if (requested === "off") return;
-  const pin = requested && requested !== "auto" ? Number(requested) : null;
 
   const MIN = 0.5;
   const MAX = 1;
   const LOW_FPS = 45;
   const HIGH_FPS = 57;
 
-  const state = { scale: 1, fps: 0, width: 0, height: 0, engine: false, pinned: pin !== null };
+  const clamp = (value) => Math.min(MAX, Math.max(MIN, Math.round(value * 100) / 100));
+  const wanted = requested && requested !== "auto" ? Number(requested) : NaN;
+  // ?scale=0.75 starts at that scale and stays there; anything unreadable behaves like auto.
+  const pin = Number.isFinite(wanted) ? clamp(wanted) : null;
+
+  const state = { scale: pin ?? 1, fps: 0, width: 0, height: 0, engine: false, pinned: pin !== null };
   let originalRatio = null;
   let wrapped = null;
-
-  const clamp = (value) => Math.min(MAX, Math.max(MIN, Math.round(value * 100) / 100));
 
   function publish() {
     window.__bloxResolution = { ...state };
