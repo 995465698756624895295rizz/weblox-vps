@@ -212,6 +212,23 @@ bar still shows the host, so it is a convenience for a shared screen rather than
 script is `deploy/workers/cloak.js`; `patch.mjs` copies it into the build and adds one `<script>` tag
 before the launcher, so `host.js` itself is untouched.
 
+## Resolution
+Two things happen without being asked. The engine already draws at the canvas's CSS size times the
+device pixel ratio, so it follows the window, fullscreen and a display-scale change by itself. On top
+of that, `deploy/workers/resolution.js` moves a render scale between 50% and 100% of the display
+resolution, from the frame rate it measures: it drops 15% when the worst of the last two one-second
+windows is under 45 fps, and climbs 10% back after three windows above 57 fps, at most once every ten
+seconds. A backgrounded tab is ignored — it is throttled to about 1 fps and would otherwise look like
+a machine that cannot keep up.
+
+It reaches the canvas through the engine's own hooks (`getEffectiveDevicePixelRatio` for the
+multiplier, `update_pixel_ratio` to apply it) rather than writing `canvas.width` behind the engine's
+back, and it re-installs itself if the loader ever replaces that function. The CSS size stays
+full-screen, so lowering the scale is the browser upscaling a smaller image: softer, and much cheaper.
+
+`?scale=off` disables it, `?scale=0.75` pins a scale, `window.__bloxSetResolution(0.6)` sets one at
+runtime, and `window.__bloxResolution` reports `{scale, fps, width, height, engine}`.
+
 ## On a school Chromebook
 
 The page is an ordinary HTTPS site that sends the two isolation headers, so ChromeOS's browser is

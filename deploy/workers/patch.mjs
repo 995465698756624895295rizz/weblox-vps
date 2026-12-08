@@ -298,4 +298,15 @@ edit(
   'src="cloak.js"',
 );
 
+// The resolution controller wraps the loader's own pixel-ratio hook, which only exists once
+// the player starts, so it has to be on the page before host.js gets that far.
+copyFileSync(fileURLToPath(new URL("./resolution.js", import.meta.url)), `${work}/webblox/resolution.js`);
+applied++;
+edit(
+  "webblox/index.html",
+  '<script src="cloak.js"></script>',
+  '<script src="cloak.js"></script>\n  <script src="resolution.js"></script>',
+  'src="resolution.js"',
+);
+
 console.log(`[patch] applied ${applied} edit(s)`);
