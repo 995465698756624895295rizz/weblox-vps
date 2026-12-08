@@ -248,10 +248,7 @@ edit(
   const sessionId = crypto.randomUUID();
   // The short list goes first when the query names one of its games: Roblox's ranking puts
   // clones and event re-uploads beside the real experience.
-  const wanted = query.trim().toLowerCase();
-  const matches = useCurated && wanted.length >= 3
-    ? CURATED_GAMES.filter((game) => game.name.toLowerCase().includes(wanted))
-    : [];
+  const matches = useCurated ? curatedMatches(query) : [];
   const curated = matches.length ? await curatedGames(matches, false).catch(() => []) : [];
   // Seeded with the curated ids, so a game that is also on the first API page is not repeated
   // lower down: it stays where the short list put it.
@@ -355,6 +352,27 @@ async function curatedGames(only = CURATED_GAMES, withArt = true) {
 
 async function curatedRow() {
   return { title: CURATED_ROW_TITLE, games: await curatedGames() };
+}
+
+// Queries that say nothing about a particular game. Hoisting on one of these put Theme Park
+// Tycoon above Roblox's actual top result for "the".
+const CURATED_STOP_WORDS = new Set([
+  "the", "and", "for", "you", "your", "with", "from", "this", "that", "game", "games",
+  "fun", "best", "play", "free", "roblox", "new", "2026",
+]);
+
+// A query has to name the game, not be a piece of a word inside its title: the start of the
+// name or of one of its words, never any substring. A query with a space in it is specific
+// enough to match anywhere ("natural disaster" in Natural Disaster Survival).
+function curatedMatches(query) {
+  const wanted = query.trim().toLowerCase();
+  if (wanted.length < 3 || CURATED_STOP_WORDS.has(wanted)) return [];
+  const spaced = wanted.includes(" ");
+  return CURATED_GAMES.filter((game) => {
+    const name = game.name.toLowerCase();
+    if (spaced) return name.includes(wanted);
+    return name.split(/[^a-z0-9']+/).some((word) => word.startsWith(wanted));
+  });
 }
 
 // 16:9 card art for a batch of universes, keyed by universe id.
