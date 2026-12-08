@@ -173,6 +173,15 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] .server-sort,
 :root[data-appearance="dark"] .load-more { background: var(--app-hover); color: var(--app-text); }
 :root[data-appearance="dark"] .dialog-actions .favorite-toggle { border-color: var(--app-border-strong); }
+/* The results "Clear" pill inherits its text colour, which is light in this appearance, so
+   the light pill underneath made the label invisible. */
+:root[data-appearance="dark"] .clear { background: var(--app-raised-hi); color: var(--app-text); }
+:root[data-appearance="dark"] .clear:hover { background: var(--app-hover); }
+/* A card with no thumbnail is a large light rectangle otherwise, and in a session where the
+   thumbnails do not load that is the whole feed. */
+:root[data-appearance="dark"] .game .art { background: linear-gradient(135deg, #1a1e26, #232833); }
+:root[data-appearance="dark"] .online-friends-empty { color: var(--app-muted); }
+:root[data-appearance="dark"] .account-header { border-color: var(--app-border); }
 
 /* The cloak screen is appended to <body>, not to .home, so it needs its own half. Its
    --ck-soft comes from the same accent-soft the section above mixed. */
