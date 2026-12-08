@@ -53,6 +53,14 @@ grep -q 'roblox look + small screens' webblox/host.css \
 	|| die "the look layer did not apply — host.css changed upstream?"
 grep -q 'publicTrendingRows' webblox/host.js \
 	|| die "the three-row home did not apply — host.js changed upstream?"
+grep -q 'const CURATED_GAMES = \[' webblox/host.js \
+	|| die "the curated games list did not get injected — games.json or host.js changed?"
+test "$(grep -o '"universeId":"' webblox/host.js | wc -l)" -ge 20 \
+	|| die "fewer than 20 curated games reached the page"
+grep -q 'nextPageToken' webblox/host.js \
+	|| die "search does not walk the next page — host.js changed upstream?"
+grep -q 'searchGames(query, 120)' webblox/host.js \
+	|| die "the search result limit did not apply"
 grep -q 'src="cloak.js"' webblox/index.html \
 	|| die "the cloak script is not loaded — index.html changed upstream?"
 test -s webblox/cloak.js \

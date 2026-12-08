@@ -210,6 +210,146 @@ edit(
   "fingerprint(body)",
 );
 
+// Search answered with one page of forty games and then stopped at thirty, so anything Roblox
+// ranked past that was unreachable from the box. The API hands back a token for the next page;
+// this walks it, which is what "more games" means here.
+const CURATED = JSON.parse(readFileSync(fileURLToPath(new URL("./games.json", import.meta.url)), "utf8"));
+if (!Array.isArray(CURATED) || CURATED.length < 20) {
+  console.error("[patch] games.json needs at least 20 entries");
+  process.exit(64);
+}
+edit(
+  "webblox/host.js",
+  `async function searchGames(query, limit = 30) {
+  const params = new URLSearchParams({
+    searchQuery: query,
+    pageToken: "",
+    sessionId: crypto.randomUUID(),
+    pageType: "all",
+  });
+  const search = await robloxJson(\`https://apis.roblox.com/search-api/omni-search?\${params}\`);
+  const games = (search.searchResults ?? [])
+    .filter((group) => group.contentGroupType === "Game")
+    .flatMap((group) => group.contents ?? [])
+    .filter((game) => game.rootPlaceId && game.universeId)
+    .slice(0, limit);
+  if (!games.length) return [];
+  const thumbs = await gameThumbs([...new Set(games.map((game) => String(game.universeId)))]);
+  return games.map((game) => ({
+    placeId: String(game.rootPlaceId),
+    universeId: String(game.universeId),
+    name: game.name,
+    creator: game.creatorName,
+    players: game.playerCount,
+    thumb: thumbs.get(String(game.universeId)) ?? null,
+  }));
+}`,
+  `async function searchGames(query, limit = 30, useCurated = true) {
+  const sessionId = crypto.randomUUID();
+  const raw = [];
+  const seen = new Set();
+  let token = "";
+  // Roblox answers forty games per page and hands back a token for the next, which the old
+  // version never asked for: a search found thirty games however many matched.
+  for (let page = 0; page < 4 && raw.length < limit; page += 1) {
+    const params = new URLSearchParams({ searchQuery: query, pageToken: token, sessionId, pageType: "all" });
+    const search = await robloxJson(\`https://apis.roblox.com/search-api/omni-search?\${params}\`);
+    for (const group of search.searchResults ?? []) {
+      if (group.contentGroupType !== "Game") continue;
+      for (const game of group.contents ?? []) {
+        if (!game.rootPlaceId || !game.universeId) continue;
+        const universeId = String(game.universeId);
+        if (seen.has(universeId)) continue;
+        seen.add(universeId);
+        raw.push({
+          placeId: String(game.rootPlaceId),
+          universeId,
+          name: game.name,
+          creator: game.creatorName,
+          players: game.playerCount,
+          thumb: null,
+        });
+        if (raw.length >= limit) break;
+      }
+      if (raw.length >= limit) break;
+    }
+    token = search.nextPageToken ?? "";
+    if (!token) break;
+  }
+  // The short list goes first when the query names one of its games: Roblox's ranking puts
+  // clones and event re-uploads beside the real experience.
+  const wanted = query.trim().toLowerCase();
+  const matches = useCurated && wanted.length >= 3
+    ? CURATED_GAMES.filter((game) => game.name.toLowerCase().includes(wanted))
+    : [];
+  const curated = matches.length ? await curatedGames(matches, false).catch(() => []) : [];
+  const results = [...curated.filter((game) => !seen.has(game.universeId)), ...raw].slice(0, limit);
+  if (!results.length) return [];
+  const thumbs = await gameThumbs([...new Set(results.map((game) => game.universeId))]);
+  for (const game of results) game.thumb = thumbs.get(game.universeId) ?? null;
+  return results;
+}`,
+  "const curated = matches.length ? await curatedGames(matches, false)",
+);
+
+// The quick suggestions fire on every keystroke, so they keep one page and skip the short list.
+edit(
+  "webblox/host.js",
+  "const games = await searchGames(query, 10);",
+  "const games = await searchGames(query, 10, false);",
+  "searchGames(query, 10, false)",
+);
+
+edit(
+  "webblox/host.js",
+  "const games = await searchGames(query);",
+  "const games = await searchGames(query, 120);",
+  "searchGames(query, 120)",
+);
+
+// The short list behind the "Good games" row and the curated-first search ordering. The data
+// lives in games.json in this repository, so it survives every build from the same source; the
+// ids are the real experiences, and names and player counts come from the live games API.
+edit(
+  "webblox/host.js",
+  "// 16:9 card art for a batch of universes, keyed by universe id.\nasync function gameThumbs(universeIds) {",
+  `// Games worth finding first. Roblox's own ranking mixes clones and event re-uploads in with
+// the real experience; this list keeps a search for one of them on the real one, and gives the
+// home page a row that is fun before it is algorithmic.
+const CURATED_GAMES = ${JSON.stringify(CURATED)};
+const CURATED_ROW_TITLE = "Good games";
+
+async function curatedGames(only = CURATED_GAMES, withArt = true) {
+  if (!only.length) return [];
+  const ids = only.map((game) => game.universeId);
+  const [details, thumbs] = await Promise.all([
+    robloxJson(\`https://games.roblox.com/v1/games?universeIds=\${ids.join(",")}\`).catch(() => ({ data: [] })),
+    withArt ? gameThumbs(ids) : Promise.resolve(new Map()),
+  ]);
+  const live = new Map((details.data ?? []).map((entry) => [String(entry.id ?? entry.universeId), entry]));
+  return only
+    .map((game) => {
+      const detail = live.get(game.universeId);
+      const placeId = String(detail?.rootPlaceId ?? game.placeId);
+      if (!/^[1-9]\\d{0,18}$/.test(placeId)) return null;
+      return {
+        placeId,
+        universeId: game.universeId,
+        name: detail?.name || game.name,
+        creator: detail?.creator?.name || null,
+        players: detail?.playing,
+        thumb: thumbs.get(game.universeId) ?? null,
+      };
+    })
+    .filter(Boolean);
+}
+
+// 16:9 card art for a batch of universes, keyed by universe id.
+async function gameThumbs(universeIds) {`,
+  "const CURATED_GAMES = ",
+);
+
+
 // A card is about 208 px wide, so 768x432 art was more than twice the pixels it can show:
 // 36,984 bytes per image instead of 67,158. The dialog is wide enough to show the
 // difference, and the CDN serves both sizes off the same hash, so it swaps the size in the
@@ -475,4 +615,60 @@ edit(
   'src="resolution.js"',
 );
 
+// The curated row is added in both home paths: the signed-in feed and the public one.
+edit(
+  "webblox/host.js",
+  `  return {
+    continueList: buildGames(continueItems),
+    rows: rows
+      .filter((row) => !/^favorites$/i.test(row.title))
+      .map((row) => ({ title: row.title, games: buildGames(row.items) }))
+      .filter((row) => row.games.length),
+  };`,
+  `  return {
+    continueList: buildGames(continueItems),
+    rows: [
+      { title: CURATED_ROW_TITLE, games: await curatedGames() },
+      ...rows
+        .filter((row) => !/^favorites$/i.test(row.title))
+        .map((row) => ({ title: row.title, games: buildGames(row.items) }))
+        .filter((row) => row.games.length),
+    ].filter((row) => row.games.length),
+  };`,
+  "{ title: CURATED_ROW_TITLE, games: await curatedGames() },\n      ...rows",
+);
+
+edit(
+  "webblox/host.js",
+  `  return sorts
+    .map((row) => ({
+      title: row.title,
+      games: row.games.map((game) => ({
+        placeId: String(game.rootPlaceId),
+        universeId: String(game.universeId),
+        name: game.name || \`Experience \${game.rootPlaceId}\`,
+        creator: game.creatorName || null,
+        players: game.playerCount,
+        thumb: thumbs.get(String(game.universeId)) ?? null,
+      })),
+    }))
+    .filter((row) => row.games.length);`,
+  `  return [
+    { title: CURATED_ROW_TITLE, games: await curatedGames() },
+    ...sorts
+      .map((row) => ({
+        title: row.title,
+        games: row.games.map((game) => ({
+          placeId: String(game.rootPlaceId),
+          universeId: String(game.universeId),
+          name: game.name || \`Experience \${game.rootPlaceId}\`,
+          creator: game.creatorName || null,
+          players: game.playerCount,
+          thumb: thumbs.get(String(game.universeId)) ?? null,
+        })),
+      }))
+      .filter((row) => row.games.length),
+  ].filter((row) => row.games.length);`,
+  "{ title: CURATED_ROW_TITLE, games: await curatedGames() },\n    ...sorts",
+);
 console.log(`[patch] applied ${applied} edit(s)`);

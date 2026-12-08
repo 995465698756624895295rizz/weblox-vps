@@ -256,6 +256,19 @@ reports `{scale, fps, engine, pinned}`.
   in the text — a marker once matched another edit's output and shipped half a change — and since
   the build resets the fork to its pin before patching, there is nothing to remember between runs.
 
+## Games
+
+Search used to return one page: Roblox answers forty games per page and hands back a token for the
+next, which the launcher never asked for, so a query found thirty games however many matched. It now
+walks up to four pages — 120 results, measured at about 1.8 s.
+
+The first row on the home page, **Good games**, is this repository's own short list
+(`deploy/workers/games.json`): 26 well-known experiences, injected into `host.js` at build time, so
+a clone and a build reproduce the same page. Names, creators and player counts come from Roblox's
+games API on load, so the row stays current while the list stays versioned; the build refuses to run
+with fewer than 20 entries or without the injected array. A search that names one of them puts the
+real game first, because Roblox's ranking mixes clones and event re-uploads in beside it.
+
 ## On a school Chromebook
 
 The page is an ordinary HTTPS site that sends the two isolation headers, so ChromeOS's browser is
