@@ -118,15 +118,13 @@
   let settings = read();
   let icon = document.querySelector('link[rel~="icon"]');
   const originalIcon = icon ? icon.getAttribute("href") : null;
-  // Two separate facts, and only one owner each: the title the page wants, and the title
-  // this script last wrote. Sharing them made a preset switch look like the page renaming
-  // the tab, so "off" restored the previous disguise.
-  let appTitle = document.title;
-  let ourTitle = null;
+  // Read once, never overwritten: nothing in the launcher or the engine renames the tab
+  // today, so this is what "off" has to put back. Updating it from the live title made a
+  // preset switch look like the page renaming itself, and off restored the old disguise.
+  const appTitle = document.title;
   let panicPage = null;
   let panel = null;
   let lastEscape = 0;
-  let queued = false;
 
   function ensureStyle() {
     if (document.getElementById("cloak-style")) return;
@@ -155,37 +153,16 @@
   }
 
   function apply() {
-    queued = false;
     const wanted = disguise();
     if (!wanted) return;
-    if (document.title !== wanted.title) {
-      // Anything that is not this script's own last write came from the page.
-      if (document.title && document.title !== ourTitle) appTitle = document.title;
-      document.title = wanted.title;
-      ourTitle = wanted.title;
-    }
+    if (document.title !== wanted.title) document.title = wanted.title;
     applyIcon(wanted.icon);
   }
 
   function restore() {
     if (appTitle && document.title !== appTitle) document.title = appTitle;
     if (icon && originalIcon) icon.setAttribute("href", originalIcon);
-    ourTitle = null;
   }
-
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(apply);
-  }
-
-  // Nothing in the launcher or the engine renames the tab today, but a disguise a future
-  // version can overwrite is not a disguise, and the observer costs nothing.
-  new MutationObserver(schedule).observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-  });
 
   // ---- dialogs --------------------------------------------------------------
 
@@ -271,17 +248,20 @@
     title.value = settings.customTitle || "";
     panic.value = settings.panic in PANIC_KEYS ? settings.panic : DEFAULTS.panic;
 
-    // Escape closes the panel; without this the element would stay closed but remembered,
-    // and the next Ctrl+Alt+C would only clear it.
-    panel.addEventListener("cancel", (event) => {
+    // Save and Close close the panel from inside the dialog's own click dispatch, and the
+    // event keeps bubbling through the removed node, so this handler must not chase the
+    // module-level `panel` — it is null by the time the bubble arrives.
+    const self = panel;
+    self.addEventListener("cancel", (event) => {
       event.preventDefault();
       closePanel();
     });
     // A click on the backdrop lands on the dialog itself, outside its box.
-    panel.addEventListener("click", (event) => {
-      const box = panel.getBoundingClientRect();
+    self.addEventListener("click", (event) => {
+      if (panel !== self) return;
+      const box = self.getBoundingClientRect();
       const outside =
-        event.target === panel &&
+        event.target === self &&
         (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
       if (outside) closePanel();
     });
