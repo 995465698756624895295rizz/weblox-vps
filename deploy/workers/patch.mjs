@@ -77,7 +77,7 @@ edit(
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
   `const CHALLENGE_CAPTCHA =
-  "Roblox wants a CAPTCHA to finish this sign-in. This mirror cannot show one, so the password is not the problem; use the self-hosted server instead.";
+  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one; use the self-hosted server instead.";
 const CHALLENGE_TWO_STEP =
   "This account has 2-step verification, and this mirror cannot show the code prompt, so the sign-in cannot finish here; use the self-hosted server instead.";
 const CHALLENGE_HELP = {
@@ -91,8 +91,8 @@ const CHALLENGE_HELP = {
 edit(
   "webblox/host.js",
   'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
-  'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password, which this mirror cannot show; use the self-hosted server instead.`;',
-  "which this mirror cannot show; use the self-hosted server instead.",
+  'return CHALLENGE_HELP[type] ?? "Roblox wants an extra check this mirror cannot show, so the sign-in cannot finish here; use the self-hosted server instead.";',
+  "Roblox wants an extra check this mirror cannot show",
 );
 
 // The prompt offered a proxy browser the page does not have, and a proxy sign-in that
