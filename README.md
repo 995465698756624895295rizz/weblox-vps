@@ -106,7 +106,9 @@ so the block is the host's address, not the account. Roblox's own "Incorrect use
 still comes back for a deliberately wrong account, so the request really reaches Roblox. The prompt
 now says this and points at its `.ROBLOSECURITY` field: a value is checked against
 `users.roblox.com/v1/users/authenticated` before it is kept, a wrong one comes back as rejected, and
-a real one has not been run here end to end.
+a real one was accepted by this build when it ran locally (the jar kept it, the account menu named
+it, and the relay revalidated it with a 200); it has not been pasted on this Cloudflare origin, and
+nothing here has been followed by a join.
 
 Two more limits. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
 scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
