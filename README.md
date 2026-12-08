@@ -116,7 +116,9 @@ stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before 
 browser that cannot grant it ends at "Unable to start Roblox". The page does not reserve that
 memory itself to test for it: a reservation outlives the object, so a test can be what makes the
 engine's own allocation fail. Nothing stands between a visit and the engine's attempt. Joining an
-experience has not been confirmed end to end here; the VPS path above is the one known to play.
+experience completes through the local runner; through this origin it has not been tried with a
+pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above is the one known
+to play from a datacenter.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
@@ -140,8 +142,12 @@ game or open `http://127.0.0.1:8791/blox/?placeId=<id>`. The relay code is the W
 (`deploy/workers/wisp-core.ts`, copied into the Worker build and imported here), so a local run
 exercises the same session logic the deployment does. Engine files come from Roblox's CDN, the same
 source the Worker streams, so nothing from the deployment runs on this origin; the relay only ever
-leaves this machine for the Roblox hosts the Worker relay also allows. Signing in on the launcher
-and the session check after a reload were verified here; joining a place was not.
+leaves this machine for the Roblox hosts the Worker relay also allows. Signing in on the launcher and
+the session check after a reload were verified here, and a join now completes: place 920587237
+reached its server, ran its loading steps through `House` to `Done`, and removed its loading screen.
+Rendering is what this desktop's embedded browser cannot do — its D3D12 device fails with
+`E_OUTOFMEMORY` on the first pipeline it creates — so play in Chrome or Edge with hardware
+acceleration.
 
 ---
 
