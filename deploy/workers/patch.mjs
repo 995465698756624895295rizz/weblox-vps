@@ -14,6 +14,17 @@ if (!work) {
 
 let applied = 0;
 
+// The relay's protocol lives in this repo (wisp-core.ts) and is copied into the
+// fork with its Workers adapter, so the build and deploy/local/run.mjs drive one
+// implementation instead of two hand-kept copies.
+for (const [source, target] of [
+  ["wisp-core.ts", "src/wisp-core.ts"],
+  ["wisp-adapter.ts", "src/wisp.ts"],
+]) {
+  copyFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), `${work}/${target}`);
+  applied++;
+}
+
 // A Windows checkout turns the tree's line endings into CRLF; the anchors below are written
 // with LF. Accept either, so the same script works from a fresh clone on any OS.
 const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
@@ -97,28 +108,11 @@ edit(
   "Roblox wants an extra check this mirror cannot show",
 );
 
-// The engine asks for a 2 GiB shared WebAssembly memory before it renders a
-// frame. Desktop Chrome grants it; some embedded Chromium builds cap a single
-// memory at 1 GiB, and the engine's own failure is an unhelpful "Unable to start
-// Roblox". Name the browser problem before anyone is asked to sign in for a game
-// this browser can never start.
-edit(
-  "webblox/host.js",
-  `  say("Checking your Roblox session…");`,
-  `  // The same allocation the engine makes next; a build that refuses it cannot
-  // render a frame, and the engine only says so as a blank "Unable to start".
-  // 32768 is the engine's default at the pinned build; the engine reads the live
-  // FIntWasmMemoryPages flag, so a change there would move the real requirement.
-  try {
-    new WebAssembly.Memory({ initial: 32768, maximum: 32768, shared: true });
-  } catch {
-    throw new Error(
-      "This browser cannot give Roblox the 2 GiB of WebAssembly memory its client needs, so the game cannot start here. Open this mirror in Chrome or Edge.",
-    );
-  }
-  say("Checking your Roblox session…");`,
-  "2 GiB of WebAssembly memory",
-);
+// There is deliberately no test of the engine's 2 GiB WebAssembly allocation.
+// Any test has to make that reservation itself, and the reservation outlives the
+// object on this browser: a probe followed by the engine's own allocation failed
+// where the allocation alone succeeded. Trying first and letting the engine's
+// dialog speak is the only check that cannot cause the failure it reports.
 
 // The prompt offered a proxy browser the page does not have, and a proxy sign-in that
 // this host cannot serve. Say what the form actually does.

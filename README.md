@@ -112,11 +112,13 @@ nothing here has been followed by a join.
 
 Two more limits. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
 scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
-stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame:
-desktop Chrome and Edge grant it, some embedded Chromium builds cap a single memory near 1 GiB, and
-the page probes that allocation before it asks for a session, so a browser that cannot host the
-engine says so instead of ending at "Unable to start Roblox". Joining an experience has not been
-confirmed end to end here; the VPS path above is the one known to play.
+stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame: a
+browser that cannot grant it ends at "Unable to start Roblox". The page deliberately does not
+reserve that memory itself to test for it. One embedded Chromium made that cost visible: a probe's
+reservation outlived the probe, so the probe failed first and the engine's own allocation failed
+behind it, while the untouched page allocated the same 2 GiB without complaint. A test that can
+cause the failure it reports is worse than no test, so the engine simply tries first. Joining an
+experience has not been confirmed end to end here; the VPS path above is the one known to play.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
@@ -135,11 +137,13 @@ way to check a change before deploying it.
 bun deploy/local/run.mjs      # serves it with its own Wisp relay on 127.0.0.1:8791
 ```
 
-Open `http://127.0.0.1:8791/blox/` in Chrome or Edge: the engine needs a 2 GiB WebAssembly heap,
-which some embedded browsers cannot allocate. Engine files come from Roblox's CDN, the same source
-the Worker streams, so nothing from the deployment runs on this origin; the relay only ever leaves
-this machine for the Roblox hosts the Worker relay also allows. Signing in on the launcher and the session check after a reload were verified
-here; joining a place was not, and this browser's engine stops at the 2 GiB probe above.
+Open `http://127.0.0.1:8791/blox/` in a browser with a desktop-class WebAssembly heap, then pick a
+game or open `http://127.0.0.1:8791/blox/?placeId=<id>`. The relay code is the Worker's own
+(`deploy/workers/wisp-core.ts`, copied into the Worker build and imported here), so a local run
+exercises the same session logic the deployment does. Engine files come from Roblox's CDN, the same
+source the Worker streams, so nothing from the deployment runs on this origin; the relay only ever
+leaves this machine for the Roblox hosts the Worker relay also allows. Signing in on the launcher
+and the session check after a reload were verified here; joining a place was not.
 
 ---
 
