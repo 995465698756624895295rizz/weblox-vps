@@ -127,6 +127,14 @@ export class WispSession {
         // A CLOSE can land while the socket is still opening; do not leak it.
         if (this.streams.get(id) !== stream) return this.closeSocket(socket);
         stream.socket = socket;
+        // Wisp v1: the client waits for this CONNECT reply before it sends TLS. Without
+        // it the client stays silent, the server closes, and every stream ends at once.
+        const hostBytes = new TextEncoder().encode(host);
+        const payload = new Uint8Array(1 + 2 + hostBytes.length);
+        payload[0] = 1;
+        new DataView(payload.buffer).setUint16(1, port, true);
+        payload.set(hostBytes, 3);
+        this.send(CONNECT, id, payload);
         for (const chunk of stream.pending) this.write(id, stream, chunk);
         stream.pending = [];
       },

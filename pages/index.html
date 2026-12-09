@@ -53,10 +53,6 @@
   body.failed .dot { background: #d64545; }
 </style>
 <script src="config.js"></script>
-<script src="vendor/scramjet/scramjet.js"></script>
-<script src="vendor/controller/controller.api.js"></script>
-<script src="vendor/utils/scramjet-utils.js"></script>
-<script src="vendor/clients/libcurl-client.js"></script>
 </head>
 <body>
 <header>
@@ -67,11 +63,11 @@
   <button id="reload" type="button" title="Reload the embedded page">Reload</button>
 </header>
 <main>
-  <iframe id="frame" title="Weblox, proxied" allow="fullscreen; gamepad; autoplay; clipboard-read; clipboard-write"></iframe>
+  <iframe id="frame" title="Weblox, proxied" allow="cross-origin-isolated; fullscreen; gamepad; autoplay; clipboard-read; clipboard-write"></iframe>
   <div id="boot">
     <div class="card">
       <h1 id="boot-title">Loading Weblox…</h1>
-      <p id="boot-text">Starting the proxy worker and the relay.</p>
+      <p id="boot-text">Starting the proxy worker.</p>
       <code id="boot-detail"></code>
     </div>
   </div>

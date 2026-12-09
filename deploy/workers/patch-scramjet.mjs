@@ -15,7 +15,10 @@ if (!file) {
 
 const source = readFileSync(file, "utf8");
 const from = "rewriteUrl(e,t){return(0,A.Oy)(e,this.context,this.meta,t)}";
-const to = "rewriteUrl(e,t){let n=(0,g.Qf)(e);return/^(data|blob):/i.test(n)?n:(0,A.Oy)(e,this.context,this.meta,t)}";
+// An iframe's `srcdoc` is HTML, not a URL. Scramjet's setter passes it through this
+// rewrite, and `new URL(html)` throws, so the iframe never loads. HUMAN's CAPTCHA
+// sets such a frame; keep the original value when it cannot be parsed as a URL.
+const to = "rewriteUrl(e,t){let n=(0,g.Qf)(e);if(/^(data|blob):/i.test(n))return n;try{return(0,A.Oy)(e,this.context,this.meta,t)}catch{return e}}";
 
 if (source.includes(to)) {
   console.log("[scramjet] rewrite guard already applied");

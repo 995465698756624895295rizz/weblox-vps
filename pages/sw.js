@@ -1,17 +1,12 @@
 // The Pages site's one service worker.
 //
-// It does two things GitHub Pages cannot do from a server:
-//   1. hands Scramjet's own requests to the controller (the proxy itself), and
-//   2. answers *documents* with the cross-origin isolation headers the mirror's
-//      WebAssembly engine needs, because Pages cannot set response headers.
-//
-// Only HTML responses are touched: isolation is a document policy, and rebuilding
-// every image, script and font response just to add a header they ignore is how an
-// image request ends up waiting on this worker. `credentialless` rather than
-// `require-corp`: it does not demand a CORP header from third-party subresources,
-// and it replaces the mirror's own `require-corp` rather than deferring to it.
-importScripts("./vendor/controller/controller.sw.js");
-
+// GitHub Pages cannot set response headers, so this worker answers *documents*
+// with the cross-origin isolation headers the frame needs. Only HTML responses
+// are touched: isolation is a document policy, and rebuilding every image, script
+// and font response just to add a header they ignore is how an image request ends
+// up waiting on this worker. `credentialless` rather than `require-corp`: it does
+// not demand a CORP header from third-party subresources, and it replaces the
+// mirror's own `require-corp` rather than deferring to it.
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
@@ -35,10 +30,6 @@ function isolate(response) {
 }
 
 self.addEventListener("fetch", (event) => {
-  if ($scramjetController.shouldRoute(event)) {
-    event.respondWith($scramjetController.route(event).then(isolate));
-    return;
-  }
   // The shell itself has to carry COOP/COEP, or nothing inside it can be isolated.
   if (event.request.mode === "navigate") {
     event.respondWith(fetch(event.request).then(isolate));

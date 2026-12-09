@@ -199,7 +199,7 @@ bun scripts/build.mjs
 # the worker never started. Keep data: and blob: native instead.
 log "keeping data: worker scripts native"
 bun "${SELF_DIR}/patch-scramjet.mjs" "public/proxy/scramjet/scramjet.js"
-grep -qF '^(data|blob):/i.test(n)?n:(0,A.Oy)' public/proxy/scramjet/scramjet.js \
+grep -qF 'if(/^(data|blob):/i.test(n))return n;try{return(0,A.Oy)(e,this.context,this.meta,t)}catch{return e}' public/proxy/scramjet/scramjet.js \
 	|| die "the Scramjet rewrite guard did not apply — scramjet.js changed upstream?"
 
 log "bundling the worker"

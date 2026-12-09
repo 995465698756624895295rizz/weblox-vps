@@ -188,92 +188,47 @@ a relay that leaves from an ordinary connection; this origin's relay leaves from
 that is the difference.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
-long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
-`Cross-Origin-Embedder-Policy` headers the WASM engine requires. Pages can, however, host a
-**Scramjet shell** that embeds the deployed mirror through a proxy — see
-[GitHub Pages](#github-pages-the-scramjet-shell) for what that does and does not carry.
+long-running process and no WebSocket upgrades. Pages can, however, host a **shell** that shows
+the deployed mirror in a frame — see [GitHub Pages](#github-pages-the-shell).
 
 ---
 
-## GitHub Pages: the Scramjet shell
+## GitHub Pages: the shell
 
-`pages/` is a static site that embeds the live mirror through [Scramjet](https://github.com/MercuryWorkshop/scramjet).
-Pages serves the shell; Scramjet's service worker rewrites the mirror and its transport carries every
-request over a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) WebSocket, so the page is
-reachable at a `github.io` address instead of this deployment's. Nothing is hosted on Cloudflare
-Pages or Render.
+`pages/` is a static site that shows the live mirror in a frame. The frame loads
+`https://weblox-1.weblox-9954.workers.dev/blox/`, which is a full page with its own
+proxy, so the shell needs no relay of its own.
 
 ```bash
-cd deploy/pages && bun install && bun vendor.mjs && cd ../..
 bun deploy/pages/serve.mjs            # http://127.0.0.1:8899/ — the published site, locally
 ```
-
-The vendor step is what the Pages workflow runs: it copies the pinned Scramjet browser files
-into `pages/vendor`, which is generated and gitignored, so a fresh clone has none until it runs.
 
 How it is put together:
 
 - **`pages/index.html`, `app.js`** — register the worker, wait until it controls the page (that is
-  also what makes the page cross-origin isolated), then create a Scramjet frame on
-  `https://weblox-wsvesr.freebuff.site/blox/` and leave it filling the window under a one-line bar.
-- **`pages/sw.js`** — Scramjet's routing, plus the `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: credentialless` headers on every **HTML document** it serves. Pages
-  cannot set headers, and without them the mirror's engine gets no `SharedArrayBuffer`; a service
-  worker can supply them, which is what makes the engine possible on a static host at all. Other
-  responses are left alone — isolation is a document policy, and rebuilding every image through the
-  worker only makes them slower. `credentialless` also replaces the mirror's own `require-corp`,
-  which would block third-party images inside the proxied page.
-- **`pages/config.js`** — the target and the Wisp relay. `?wisp=wss://…` overrides the relay, and `?target=https://…/blox/` points the shell at another mirror, without editing the file.
-- **`deploy/pages/`** — the pinned Scramjet packages (`bun install && bun vendor.mjs`, run by the
-  workflow) and the local static server. `pages/vendor/` is generated and gitignored.
-- **`.github/workflows/pages.yml`** — vendors those files and publishes `pages/` with the Pages
-  Actions source.
+  also what makes the page cross-origin isolated), then load the target in the frame.
+  `?target=https://…/blox/` points the shell at another mirror.
+- **`pages/sw.js`** — the `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: credentialless` headers on every **HTML document** it serves.
+  Pages cannot set headers; a service worker can supply them. Other responses are left alone.
+- **`pages/config.js`** — the target.
+- **`.github/workflows/pages.yml`** — publishes `pages/` with the Pages Actions source.
 
 **Publishing it.** In the repository, Settings → Pages → Build and deployment → Source:
 **GitHub Actions**, then run the Pages workflow (or push to `main`). The site lands at
-`https://<user>.github.io/weblox-vps/`; the shell derives its proxy prefix from the page's own path,
-so a project site works without a custom domain. Pages on a **private** repository needs a plan that
-allows it; on a free account, copy `pages/` to a public repository instead.
+`https://<user>.github.io/weblox-vps/`.
 
-On the first published load, confirm the host serves `vendor/scramjet/scramjet.wasm` as
-`application/wasm` — the rewriter will not instantiate from any other type, and a static host with a
-wrong MIME table fails only at boot, on that origin. The shell also treats a loaded page without the
-launcher's `.home` as a failure, so a relay or host error page is reported instead of painted over.
+The frame is the mirror page itself, so its own sign-in window, cookie jar, proxy and `/wisp/`
+relay apply exactly as they do on the mirror's address. The mirror sends
+`Cross-Origin-Resource-Policy: cross-origin` on `/blox/` so a cross-origin frame may embed it,
+and the iframe grants `cross-origin-isolated` so its engine gets `SharedArrayBuffer`. A game join
+through the shell was not tested.
 
-**What you are publishing.** A public `github.io` origin that proxies another site is the kind of
-thing GitHub's acceptable-use policies are about, and anyone who opens devtools can point Scramjet's
-frame at a URL of their own. Keep the link to people you trust, do not advertise it, and treat an
-abuse report as the signal to unpublish. The mirror behind it has no login of its own either — the
-Risks section applies to this origin exactly as it does to the Worker's.
-
-**The relay.** The shell's transport reaches the network through a Wisp server, and the mirror's own
-`/wisp/` cannot be it: that relay runs in the same Worker as the page it would fetch, and a Worker's
-socket to its own zone is refused (`CLOSE 0x42`, measured with a hand-written Wisp client). The default
-in `pages/config.js` is therefore Mercury Workshop's public demo relay
-(`wss://wisp.mercurywork.shop/`), which fetches the mirror from the outside — shared, 500 kB/s per IP,
-and someone else's bandwidth. A `wisp-js` instance of your own, or any Wisp-compatible server, is a
-one-line change to `pages/config.js` and has no transfer cap.
-
-There is one relay in the path by design. The launcher's own page still opens the mirror's `/wisp/` for
-its Roblox traffic (it does that on any origin, which is why it needs the relay at all); through the
-shell that WebSocket is itself proxied, so the mirror's relay is reached by the demo relay, not by the
-browser.
-
-**What it carries, honestly.** The launcher renders through the proxy — measured here: the home feed
-with four rows and 88 cards, live player counts, thumbnails, search, the account menu's appearance
-and theme rows, a game's dialog with its 768×432 art. Choosing a game and pressing **Play** moves the
-proxied frame to the game's own URL and the client shell renders there ("Checking your Roblox
-session…"), so the navigation a join needs survives the proxy.
-
-**What it does not carry is a finished join.** The client then asks for a Roblox session. The
-mirror's sign-in window (`/proxy/`, see the sign-in section above) is a second proxy on the mirror's
-own origin; through this shell it has not been tried, and the cookie it leaves sits in that origin's
-storage, not the shell's. So the engine, a 100 MB download per session through a shared 500 kB/s demo
-relay, was not run through this shell. A pasted `.ROBLOSECURITY` cookie is the route on this origin,
-and it was not tried here. Scramjet owns the service worker on that origin, so the mirror's own relay
-cannot register there; `patch.mjs` makes it skip that step instead of throwing, and the proxy carries
-the requests the relay would have carried. The engine's traffic in a proxied copy is therefore
-Scramjet's, not this deployment's relay — sessions the engine starts are unproven through it.
+**What you are publishing.** A public `github.io` origin that embeds another site is the kind of
+thing GitHub's acceptable-use policies are about. Keep the link to people you trust, do not
+advertise it, and treat an abuse report as the signal to unpublish. The mirror behind it has no
+login of its own either — the Risks section applies to this origin exactly as it does to the
+Worker's.
 
 ---
 
@@ -572,9 +527,7 @@ deploy/
   weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress
-  pages/                      # GitHub Pages Scramjet shell (static; see GitHub Pages)
-  pages/serve.mjs             # local static server for it
-  pages/vendor.mjs            # copies the pinned Scramjet files into pages/vendor
+  pages/serve.mjs             # local static server for the shell in /pages
 .env.example                  # runtime settings -> /etc/weblox/weblox.env
 ```
 

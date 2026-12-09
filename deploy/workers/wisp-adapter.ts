@@ -34,15 +34,16 @@ export function handleWisp(request: Request): Response {
           () => events.end(UNEXPECTED),
         );
       void socket.opened.catch(() => events.end(UNREACHABLE));
-      const wisp: WispSocket = {
+      // The CONNECT reply must wait for the socket: a client that gets it early
+      // sends TLS into a stream the relay has not opened yet.
+      return socket.opened.then(() => ({
         write: (chunk) => writer.write(chunk),
         close: () => {
           try {
             socket.close();
           } catch {}
         },
-      };
-      return wisp;
+      }));
     },
   };
 

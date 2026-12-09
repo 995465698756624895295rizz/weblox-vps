@@ -54,6 +54,16 @@ function edit(rel, find, replace, marker) {
   applied++;
 }
 
+// The GitHub Pages shell loads /blox/ in a frame. The page is cross-origin isolated,
+// and its CORP used to be same-origin, so a cross-origin frame could not embed it.
+// Keep COOP/COEP, but let the shell embed the page.
+edit(
+  "scripts/build.mjs",
+  "  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin",
+  "  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: cross-origin",
+  "Cross-Origin-Resource-Policy: cross-origin",
+);
+
 // Cloudflare injects its analytics beacon into the served HTML; the service worker
 // relayed it, Wisp refused it, and every page load carried a 502.
 edit(
