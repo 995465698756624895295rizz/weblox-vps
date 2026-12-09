@@ -840,7 +840,10 @@ edit(
   "webblox/host.js",
   "function signInWindow() {\n  let popup = null;",
   `// The login page in this page, for a viewer that cannot open a popup.
+let openSignInLayer = null;
+
 function framedSignIn() {
+  if (openSignInLayer && !openSignInLayer.closed) return openSignInLayer;
   const layer = document.createElement("div");
   layer.className = "signin-layer";
   layer.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:#fff";
@@ -867,6 +870,7 @@ function framedSignIn() {
     close() {
       if (handle.closed) return;
       handle.closed = true;
+      openSignInLayer = null;
       layer.remove();
     },
     focus() {
@@ -874,6 +878,7 @@ function framedSignIn() {
     },
   };
   close.addEventListener("click", () => handle.close());
+  openSignInLayer = handle;
   return handle;
 }
 
@@ -1099,6 +1104,15 @@ edit(
   "    scramjetConfig: defaultConfig,",
   "    scramjetConfig: {\n      ...defaultConfig,\n      flags: { ...defaultConfig.flags, sourcemaps: false },\n    },",
   "sourcemaps: false",
+);
+
+// The proxied Roblox page may offer a passkey; the frame has to pass the
+// permission down, or the page logs a NotAllowedError and the option fails.
+edit(
+  "proxy/index.html",
+  '<iframe id="browser" title="Roblox sign-in page"></iframe>',
+  '<iframe id="browser" title="Roblox sign-in page" allow="publickey-credentials-get; clipboard-read; clipboard-write"></iframe>',
+  "publickey-credentials-get; clipboard-read",
 );
 
 // The sign-in browser's address bar must also accept Roblox's HUMAN Security

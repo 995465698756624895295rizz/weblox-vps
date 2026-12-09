@@ -220,10 +220,12 @@ How it is put together:
 **GitHub Actions**, then run the Pages workflow (or push to `main`). The site lands at
 `https://<user>.github.io/weblox-vps/`.
 
-The frame is the mirror page itself, so its own sign-in window, cookie jar and proxy apply
-exactly as they do on the mirror's address. Its Roblox API calls go through `/proxyfetch`,
-so the frame does not need the raw-socket relay for HTTP; WebSockets still use `/wisp/`. The
-mirror sends
+The frame is the mirror page itself, so its own cookie jar and proxy apply as they do on the
+mirror's address. Its sign-in page opens as a same-origin layer inside the frame, not as a
+popup: a popup from a third-party frame gets a separate storage partition and loses its
+opener, so the frame could not read the cookie it sets. Its Roblox API calls go through
+`/proxyfetch`, so the frame does not need the raw-socket relay for HTTP; WebSockets still use
+`/wisp/`. The mirror sends
 `Cross-Origin-Resource-Policy: cross-origin` on `/blox/` so a cross-origin frame may embed it,
 and the iframe grants `cross-origin-isolated` so its engine gets `SharedArrayBuffer`. A game join
 through the shell was not tested.
