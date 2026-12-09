@@ -43,6 +43,8 @@ jobs:
           test -s pages/vendor/clients/libcurl-client.js
           test -s pages/config.js
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: pages
