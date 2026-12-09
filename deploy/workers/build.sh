@@ -184,6 +184,14 @@ grep -q 'async function relayed(' webblox/host.js \
 	|| die "the Wisp boot gate survived — host.js changed upstream?"
 grep -q 'function framedSignIn' webblox/host.js \
 	|| die "the framed sign-in layer did not apply — host.js changed upstream?"
+grep -q 'openSignInLayer' webblox/host.js \
+	|| die "the framed sign-in layer is not a singleton — host.js changed upstream?"
+grep -q 'AbortSignal.timeout' webblox/host.js \
+	|| die "the /proxyfetch timeout did not apply — host.js changed upstream?"
+grep -q 'publickey-credentials-get' proxy/index.html \
+	|| die "the sign-in frame lost the passkey permission — proxy/index.html changed upstream?"
+! grep -q 'API_HOST' webblox/sw.js \
+	|| die "the service worker's own API shortcut came back"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every

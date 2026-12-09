@@ -17,6 +17,10 @@ fi
 
 printf 'User-agent: *\nDisallow: /\n' > "${PUBLIC_DIR}/robots.txt"
 
+# The launcher no longer imports epoxy.mjs (all HTTP uses /proxyfetch), and the
+# proxy bundles its own copy, so this 1.7 MB file would ship unused.
+rm -f "${PUBLIC_DIR}/blox/epoxy.mjs"
+
 headers="${PUBLIC_DIR}/_headers"
 if [[ -f "${headers}" ]] && ! grep -q 'X-Robots-Tag' "${headers}"; then
 	printf '\n/*\n  X-Robots-Tag: noindex\n' >> "${headers}"

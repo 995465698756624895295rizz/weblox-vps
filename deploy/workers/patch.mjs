@@ -73,12 +73,8 @@ edit(
     "// Roblox CDN assets go through the Worker's fetch() (see /cdnfetch): a Worker\n" +
     "// holds only a handful of outbound sockets, so relaying a feed of thumbnails\n" +
     "// failed every image past the first few.\n" +
-    "const CDN_HOST = /(^|\\.)rbxcdn\\.com$/i;\n" +
-    "// The API gets the same treatment for a different reason: the Worker's raw\n" +
-    "// socket to a Roblox host behind Cloudflare's own network fails during the\n" +
-    "// TLS handshake (`tls handshake eof`), while its fetch() can reach it.\n" +
-    "const API_HOST = /(^|\\.)roblox\\.com$/i;",
-  "const API_HOST = ",
+    "const CDN_HOST = /(^|[.])rbxcdn[.]com$/i;",
+  "const CDN_HOST = /",
 );
 
 // Route those CDN requests to the Worker instead of the socket relay.
@@ -91,44 +87,8 @@ edit(
     "      const hit = await fetch(`/cdnfetch?url=${encodeURIComponent(request.url)}`);\n" +
     "      if (hit.ok) return hit;\n" +
     "    } catch {}\n" +
-    "  }\n" +
-    "  // The API cannot use the raw socket relay for the same reason: the Worker's\n" +
-    "  // connect() to a host behind Cloudflare's network fails the TLS handshake.\n" +
-    "  // /proxyfetch is one fetch() per request; unpack the response it wraps.\n" +
-    "  if (request.method !== \"HEAD\" && API_HOST.test(new URL(request.url).hostname)) {\n" +
-    "    try {\n" +
-    "      const url = new URL(\"/proxyfetch\", location.origin);\n" +
-    "      url.searchParams.set(\"url\", request.url);\n" +
-    "      const sent = {};\n" +
-    "      for (const [name, value] of request.headers) sent[name] = value;\n" +
-    "      // The page's cookie jar holds the session; the relay sends the cookies it\n" +
-    "      // is given and keeps the other origin's Set-Cookie lines in the response.\n" +
-    "      if (!sent.cookie && self.cookieStore) {\n" +
-    "        try {\n" +
-    "          const cookies = await self.cookieStore.getAll();\n" +
-    "          if (cookies.length) sent.cookie = cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join(\"; \");\n" +
-    "        } catch {}\n" +
-    "      }\n" +
-    "      const headers = new Headers({\n" +
-    "        \"x-blox-method\": request.method,\n" +
-    "        \"x-blox-headers\": btoa(JSON.stringify(sent)),\n" +
-    "      });\n" +
-    "      const body = request.method === \"GET\" ? undefined : await request.arrayBuffer();\n" +
-    "      const hit = await fetch(url, { method: \"POST\", headers, body });\n" +
-    "      if (hit.ok) {\n" +
-    "        const status = Number(hit.headers.get(\"x-blox-status\") ?? hit.status);\n" +
-    "        const statusText = decodeURIComponent(hit.headers.get(\"x-blox-status-text\") ?? \"\");\n" +
-    "        const out = new Headers();\n" +
-    "        try {\n" +
-    "          for (const [name, value] of JSON.parse(atob(hit.headers.get(\"x-blox-headers\") ?? \"\"))) {\n" +
-    "            if (name.toLowerCase() !== \"set-cookie\") out.append(name, value);\n" +
-    "          }\n" +
-    "        } catch {}\n" +
-    "        return new Response(hit.body, { status, statusText, headers: out });\n" +
-    "      }\n" +
-    "    } catch {}\n" +
     "  }",
-  "x-blox-headers",
+  "CDN_HOST.test",
 );
 
 // The launcher sent its HTTP over the Wisp relay, whose raw socket to Roblox dies
@@ -211,11 +171,14 @@ async function relayed(target, method, body, headers) {
   if (payload && typeof payload !== "string" && !(payload instanceof Blob) && !(payload instanceof ArrayBuffer)) {
     payload = await new Response(payload).arrayBuffer();
   }
+  // A Worker fetch that never answers must not leave the feed or the sign-in
+  // waiting forever; the old Wisp path had the same 30-second limit.
   const response = await fetch(url, {
     method: "POST",
     headers: meta,
     body: payload ?? undefined,
     credentials: "omit",
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.headers.has("x-blox-status")) {
     let detail = "";
@@ -809,8 +772,6 @@ edit(
 
 let pendingSignInWindow = null;
 
-// The blank window is painted before the proxy is asked for its URL, so the user
-// never sees a flash of about:blank. Call this inside a click handler.
 function signInWindow() {
   let popup = null;
   try {
@@ -847,6 +808,9 @@ function framedSignIn() {
   const layer = document.createElement("div");
   layer.className = "signin-layer";
   layer.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:#fff";
+  layer.setAttribute("role", "dialog");
+  layer.setAttribute("aria-modal", "true");
+  layer.setAttribute("aria-label", "Roblox sign-in");
   const frame = document.createElement("iframe");
   frame.title = "Roblox sign-in";
   frame.setAttribute("allow", "clipboard-read; clipboard-write; publickey-credentials-get");
@@ -858,6 +822,28 @@ function framedSignIn() {
   close.style.cssText = "position:absolute;top:10px;right:12px;z-index:2;width:38px;height:38px;border:1px solid #c7cbd4;border-radius:19px;background:#fff;color:#14151a;font:20px/1 system-ui,sans-serif;cursor:pointer";
   layer.append(frame, close);
   document.body.append(layer);
+  // Escape must work wherever focus sits, including the login form's own
+  // document and the frames it nests (keydown does not cross frame boundaries).
+  const onKey = (event) => {
+    if (event.key === "Escape") handle.close();
+  };
+  const armed = new WeakSet();
+  const arm = (doc) => {
+    try {
+      if (!doc || armed.has(doc)) return;
+      armed.add(doc);
+      doc.addEventListener("keydown", onKey, true);
+      for (const inner of doc.querySelectorAll("iframe")) {
+        inner.addEventListener("load", () => arm(inner.contentDocument));
+        arm(inner.contentDocument);
+      }
+    } catch {}
+  };
+  layer.tabIndex = -1;
+  layer.addEventListener("keydown", onKey);
+  frame.addEventListener("load", () => arm(frame.contentDocument));
+  const armTimer = setInterval(() => arm(frame.contentDocument), 800);
+  close.focus();
   const handle = {
     closed: false,
     location: {
@@ -871,6 +857,7 @@ function framedSignIn() {
       if (handle.closed) return;
       handle.closed = true;
       openSignInLayer = null;
+      clearInterval(armTimer);
       layer.remove();
     },
     focus() {
@@ -882,6 +869,8 @@ function framedSignIn() {
   return handle;
 }
 
+// The blank window is painted before the proxy is asked for its URL, so the user
+// never sees a flash of about:blank. Call this inside a click handler.
 function signInWindow() {
   // A framed page cannot use a popup: see framedSignIn.
   if (window.top !== window.self) return framedSignIn();
@@ -1634,3 +1623,31 @@ edit(
 );
 
 console.log(`[patch] applied ${applied} edit(s)`);
+
+edit(
+  "webblox/sw.js",
+  "// request is handed to a page in this scope, which sends it over Wisp\n// (host.js) with the Roblox session attached, and the reply comes back here.",
+  "// request is handed to a page in this scope, which sends it through the\n// Worker's fetch() relay (/proxyfetch, host.js) with the session attached.",
+  "fetch() relay (/proxyfetch, host.js)",
+);
+
+edit(
+  "webblox/host.js",
+  `      cancel.addEventListener("click", () => {
+        stopped.now = true;
+      });`,
+  `      cancel.addEventListener("click", () => {
+        stopped.now = true;
+        try {
+          popup?.close();
+        } catch {}
+      });`,
+  "popup?.close();",
+);
+
+edit(
+  "webblox/host.js",
+  "// encoded destination, or the encoded URL is appended. Remembered like ?wisp.",
+  "// encoded destination, or the encoded URL is appended. Remembered in localStorage.",
+  "Remembered in localStorage.",
+);
