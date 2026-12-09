@@ -49,7 +49,9 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
   } catch {
     return refused(400, "bad url");
   }
-  if (target.protocol !== "https:" || !ALLOWED_HOST.test(target.hostname)) {
+  // The allowlist is host *and* port: Cloudflare's fetch() reaches Roblox on other
+  // TLS ports, and this route must not become a proxy to those services.
+  if (target.protocol !== "https:" || (target.port !== "" && target.port !== "443") || !ALLOWED_HOST.test(target.hostname)) {
     return refused(403, "host not allowed");
   }
 

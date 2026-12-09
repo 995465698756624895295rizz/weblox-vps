@@ -31,5 +31,5 @@ fi
 # loses the window reference, and it cannot close the window after the cookie is
 # adopted. COOP affects only the top-level page, not the proxied frame inside it.
 if [[ -f "${headers}" ]] && ! grep -qx '/proxy' "${headers}"; then
-	printf '\n/proxy\n/proxy/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n' >> "${headers}"
+	printf '\n/proxy\n/proxy/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Content-Type-Options: nosniff\n' >> "${headers}"
 fi

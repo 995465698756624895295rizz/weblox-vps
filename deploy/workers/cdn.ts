@@ -31,7 +31,7 @@ export async function handleCdn(request: Request): Promise<Response> {
   } catch {
     return new Response("bad url", { status: 400 });
   }
-  if (target.protocol !== "https:" || !ALLOWED.test(target.hostname)) {
+  if (target.protocol !== "https:" || (target.port !== "" && target.port !== "443") || !ALLOWED.test(target.hostname)) {
     return new Response("host not allowed", { status: 403 });
   }
 
