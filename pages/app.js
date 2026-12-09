@@ -198,7 +198,7 @@
     const plugins = [new $scramjetUtils.HttpCachePlugin()];
     const relayErrors = relayErrorPlugin((error) => {
       if (ready) return setState("A request failed", "bad");
-      fail(new Error(`The relay at ${wisp} could not load the mirror: ${error.message}`));
+      fail(new Error(`The relay at ${wisp} could not load ${target}: ${error.message}`));
     });
     if (relayErrors) plugins.push(relayErrors);
 
@@ -210,13 +210,13 @@
     const loaded = firstFrameLoad(25000);
     await frame.go(target);
     if (!(await loaded)) {
-      throw new Error(`The mirror did not load through ${wisp} in 25 seconds. Try again, or point pages/config.js at another relay.`);
+      throw new Error(`The mirror did not load from ${target} through ${wisp} in 25 seconds. Try again, or point pages/config.js at another relay.`);
     }
     // A relay error may have failed this boot while the load was pending; success now
     // would paint "Proxied" over the failure card.
     if (failed) return;
     if (!(await waitForMirror(25000))) {
-      throw new Error(`The page loaded but the mirror did not render. ${wisp} answered with something that is not the mirror.`);
+      throw new Error(`The page loaded but the mirror did not render. ${target} did not answer with the mirror (relay ${wisp}).`);
     }
     if (failed) return;
     eagerImages(frameEl.contentWindow);
