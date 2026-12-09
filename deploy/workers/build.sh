@@ -153,6 +153,8 @@ grep -q '/proxyfetch' proxy/main.ts \
 	|| die "the sign-in window does not use /proxyfetch"
 test -s proxy/captcha-log.ts \
 	|| die "the CAPTCHA log did not get copied"
+grep -q '"cvalue"' proxy/captcha-log.ts \
+	|| die "the CAPTCHA log can copy the account name"
 grep -q 'const watched = method !== "HEAD" && captchaTraffic(remote);' proxy/main.ts \
 	|| die "the CAPTCHA log does not watch the sign-in traffic"
 grep -q 'noteCaptcha(method, remote.href, status, sent, answer, list);' proxy/main.ts \

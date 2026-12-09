@@ -57,7 +57,11 @@ function redact(text: string): string {
     // A JSON string can hold escaped quotes; match the whole escaped value, not
     // up to the first quote, or the rest of the password would reach the panel.
     .replace(/("password"\s*:\s*")(?:\\.|[^"\\])*(")/gi, "$1[redacted]$2")
-    .replace(/(password=)[^&\s]*/gi, "$1[redacted]");
+    .replace(/(password=)[^&\s]*/gi, "$1[redacted]")
+    // `cvalue` is the username, email or phone the person typed. This panel is
+    // copied into bug reports, so it must not carry an account name either.
+    .replace(/("cvalue"\s*:\s*")(?:\\.|[^"\\])*(")/gi, "$1[redacted]$2")
+    .replace(/(cvalue=)[^&\s]*/gi, "$1[redacted]")
 }
 
 // The answer is in the request body. Read it here, before the body is handed to fetch:

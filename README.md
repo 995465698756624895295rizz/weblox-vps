@@ -123,7 +123,7 @@ The fixes it applies:
   frame shows a Press Go hint instead of reloading on a timer, so this timer cannot wipe a slow CAPTCHA.
   A CAPTCHA that fails after the hold leaves its reason with Roblox and HUMAN, not in the page, so the
   window records the challenge traffic in a small panel with a **Copy** button
-  (`deploy/workers/captcha-log.ts`). It never records the password or a cookie.
+  (`deploy/workers/captcha-log.ts`). It never records the password, the account name or a cookie.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
