@@ -5,6 +5,8 @@
 // failed with a 502. fetch() has no such cap, and Roblox's CDN answers it fine
 // (that is how /blox/engine/WebClient.js is served). Only public CDN hosts are
 // allowed, so this cannot be used as a general proxy.
+import { allowedTarget } from "./wisp-core";
+
 const ALLOWED = /(^|\.)rbxcdn\.com$/i;
 
 // cache-control is deliberately not passed through: upstream sends no-cache, which
@@ -31,7 +33,7 @@ export async function handleCdn(request: Request): Promise<Response> {
   } catch {
     return new Response("bad url", { status: 400 });
   }
-  if (target.protocol !== "https:" || (target.port !== "" && target.port !== "443") || !ALLOWED.test(target.hostname)) {
+  if (!allowedTarget(target, ALLOWED)) {
     return new Response("host not allowed", { status: 403 });
   }
 
@@ -46,6 +48,8 @@ export async function handleCdn(request: Request): Promise<Response> {
         accept: request.headers.get("accept") ?? "*/*",
         "user-agent": "Roblox/WinInet",
       },
+      // A hung CDN socket must not hold the page's request open indefinitely.
+      signal: AbortSignal.timeout(30_000),
       cf: { cacheEverything: true, cacheTtl: 86400 },
     });
   } catch (error) {

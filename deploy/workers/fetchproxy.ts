@@ -8,7 +8,7 @@
 //
 // It is not a general proxy. The host allowlist is the same one the Wisp relay
 // uses, every redirect is checked against it, and only same-origin pages may call it.
-import { ALLOWED_HOST } from "./wisp-core";
+import { ALLOWED_HOST, allowedTarget } from "./wisp-core";
 
 const HOP_BY_HOP = /^(connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade)$/i;
 const DROP_REQUEST = /^(host|content-length|connection|accept-encoding|cf-.*|sec-fetch-.*)$/i;
@@ -51,7 +51,7 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
   }
   // The allowlist is host *and* port: Cloudflare's fetch() reaches Roblox on other
   // TLS ports, and this route must not become a proxy to those services.
-  if (target.protocol !== "https:" || (target.port !== "" && target.port !== "443") || !ALLOWED_HOST.test(target.hostname)) {
+  if (!allowedTarget(target, ALLOWED_HOST)) {
     return refused(403, "host not allowed");
   }
 
@@ -85,7 +85,7 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
   // every Set-Cookie line, so the page's real jar still receives them. The relay's
   // own jar keeps each cookie's domain and path: a redirect to another allowed host
   // must not receive the cookies of the host it left.
-  type JarCookie = { name: string; value: string; domain: string; path: string; hostOnly: boolean };
+  type JarCookie = { name: string; value: string; domain: string; path: string; hostOnly: boolean; expires: number };
   const jar: JarCookie[] = [];
   const remember = (line: string, host: string) => {
     const [pair = "", ...attrs] = line.split(";");
@@ -93,22 +93,38 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
     if (at <= 0) return;
     const name = pair.slice(0, at).trim();
     const value = pair.slice(at + 1).trim();
-    let domain = host.toLowerCase();
+    const lowerHost = host.toLowerCase();
+    let domain = lowerHost;
     let hostOnly = true;
     let path = "/";
+    let expires = 0;
+    let maxAge: number | null = null;
     for (const attr of attrs) {
       const eq = attr.indexOf("=");
       const key = (eq < 0 ? attr : attr.slice(0, eq)).trim().toLowerCase();
       const val = eq < 0 ? "" : attr.slice(eq + 1).trim();
       if (key === "domain" && val) {
         domain = val.replace(/^\./, "").toLowerCase();
+        // A host may only set cookies for itself or a parent domain.
+        if (lowerHost !== domain && !lowerHost.endsWith(`.${domain}`)) return;
         hostOnly = false;
       } else if (key === "path" && val.startsWith("/")) {
         path = val;
+      } else if (key === "expires") {
+        const time = Date.parse(val);
+        if (Number.isFinite(time)) expires = time;
+      } else if (key === "max-age" && /^-?\d+$/.test(val)) {
+        maxAge = Number(val);
       }
     }
+    // Max-Age wins over Expires; zero or less deletes the cookie.
+    if (maxAge !== null) expires = maxAge <= 0 ? 1 : Date.now() + maxAge * 1000;
     const index = jar.findIndex((c) => c.name === name && c.domain === domain && c.path === path);
-    const cookie = { name, value, domain, path, hostOnly };
+    if (expires && expires <= Date.now()) {
+      if (index >= 0) jar.splice(index, 1);
+      return;
+    }
+    const cookie = { name, value, domain, path, hostOnly, expires };
     if (index >= 0) jar[index] = cookie;
     else jar.push(cookie);
   };
@@ -117,7 +133,8 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
       .filter((c) => {
         const domainOk = c.hostOnly ? host === c.domain : host === c.domain || host.endsWith(`.${c.domain}`);
         const pathOk = path === c.path || path.startsWith(c.path.endsWith("/") ? c.path : `${c.path}/`);
-        return domainOk && pathOk;
+        const live = c.expires === 0 || c.expires > Date.now();
+        return domainOk && pathOk && live;
       })
       .map((c) => `${c.name}=${c.value}`)
       .join("; ");
@@ -132,6 +149,7 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
           domain: target.hostname.toLowerCase(),
           path: "/",
           hostOnly: true,
+          expires: 0,
         });
       }
     }
@@ -167,7 +185,8 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
       } catch {
         return refused(502, "bad redirect");
       }
-      if (next.protocol !== "https:" || !ALLOWED_HOST.test(next.hostname)) {
+      // A redirect must pass the same host *and* port test as the first target.
+      if (!allowedTarget(next, ALLOWED_HOST)) {
         return refused(502, "redirect refused");
       }
       if (upstream.status === 303 || ((upstream.status === 301 || upstream.status === 302) && method === "POST")) {

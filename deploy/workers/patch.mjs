@@ -1636,12 +1636,16 @@ edit(
   `      cancel.addEventListener("click", () => {
         stopped.now = true;
       });`,
-  `      cancel.addEventListener("click", () => {
+  `      const stop = () => {
         stopped.now = true;
         try {
           popup?.close();
         } catch {}
-      });`,
+      };
+      // The start button can run again after a timeout; keep one handler.
+      if (cancel.bloxStop) cancel.removeEventListener("click", cancel.bloxStop);
+      cancel.bloxStop = stop;
+      cancel.addEventListener("click", stop);`,
   "popup?.close();",
 );
 
@@ -1650,4 +1654,15 @@ edit(
   "// encoded destination, or the encoded URL is appended. Remembered like ?wisp.",
   "// encoded destination, or the encoded URL is appended. Remembered in localStorage.",
   "Remembered in localStorage.",
+);
+
+edit(
+  "webblox/host.js",
+  `// 1. Answers sw.js: every cross-origin request the engine makes arrives here
+//    and goes out over Wisp through epoxy, which runs TLS in this page, so the
+//    Wisp server never sees the session. Cookies live in a jar in localStorage.`,
+  `// 1. Answers sw.js: every cross-origin HTTP request the engine makes arrives
+//    here and goes out through the Worker's fetch() relay (/proxyfetch).
+//    WebSockets still use Wisp. Cookies live in a jar in localStorage.`,
+  "fetch() relay (/proxyfetch)",
 );

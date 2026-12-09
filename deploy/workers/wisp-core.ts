@@ -9,6 +9,12 @@
 // the answer is still checked by Roblox, never by this proxy.
 export const ALLOWED_HOST =
   /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com|arkoselabs\.com|funcaptcha\.com|perimeterx\.net|px-cdn\.net|px-cloud\.net|pxchk\.net|px-client\.net|hsprotect\.net)$/i;
+// One allowlist for every fetch-based relay: HTTPS, the default port or 443,
+// and the host. A redirect hop must pass the same test as the first target.
+export function allowedTarget(target: URL, hosts: RegExp): boolean {
+  return target.protocol === "https:" && (target.port === "" || target.port === "443") && hosts.test(target.hostname);
+};
+
 export const BUFFER = 128;
 export const MAX_STREAMS = 256;
 

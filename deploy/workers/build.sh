@@ -172,6 +172,16 @@ test -s src/fetchproxy.ts \
 	|| die "the /proxyfetch route did not get copied"
 grep -q 'handleProxyFetch' src/worker.ts \
 	|| die "the /proxyfetch route did not apply — worker.ts changed upstream?"
+grep -q 'allowedTarget(target, ALLOWED_HOST)' src/fetchproxy.ts \
+	|| die "the /proxyfetch target lost the shared allowlist"
+grep -q 'allowedTarget(next, ALLOWED_HOST)' src/fetchproxy.ts \
+	|| die "a /proxyfetch redirect skips the shared allowlist"
+grep -q 'allowedTarget(target, ALLOWED)' src/cdn.ts \
+	|| die "/cdnfetch does not use the shared allowlist"
+grep -q 'AbortSignal.timeout' src/cdn.ts \
+	|| die "/cdnfetch has no timeout"
+grep -q 'max-age' src/fetchproxy.ts \
+	|| die "the relay jar ignores cookie expiry"
 grep -q 'proxyAssetPath' src/worker.ts \
 	|| die "the worker asset route did not apply — worker.ts changed upstream?"
 test -s src/proxy-asset.ts \
