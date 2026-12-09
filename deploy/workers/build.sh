@@ -11,6 +11,7 @@ set -euo pipefail
 FORK_REPO="${FORK_REPO:-https://github.com/ninzpy/Robot.git}"
 # Pinned to the commit this deployment was built and verified against.
 FORK_COMMIT="${FORK_COMMIT:-8422d848a63ae5068ad9de4aae64c2622d532c55}"
+COMPAT_DATE="2025-09-01"
 WORK_DIR="${WORK_DIR:-${TMPDIR:-/tmp}/weblox-workers}"
 SELF_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SITE_DIR="$(cd -- "${SELF_DIR}/../.." && pwd)/deploy-artifacts/weblox"
@@ -223,11 +224,41 @@ bash "${SELF_DIR}/postbuild.sh" "${SITE_DIR}/public"
 cat > "${SITE_DIR}/deploy.json" <<JSON
 {
   "entrypoint": "${WORKER_FILE}",
-  "compatibilityDate": "2025-09-01",
+  "compatibilityDate": "${COMPAT_DATE}",
   "modules": [{ "name": "${WORKER_FILE}", "type": "esm", "path": "./worker/${WORKER_FILE}" }],
   "assetsDirectory": "./public"
 }
 JSON
 
+# The same build also deploys straight to Cloudflare Workers. The module name carries
+# its content hash, so this file is rewritten on every build; a stale name would deploy
+# the previous worker. Four environments give four addresses with the same code.
+cat > "${SITE_DIR}/wrangler.jsonc" <<JSON
+{
+  "name": "weblox-1",
+  "main": "./worker/${WORKER_FILE}",
+  "compatibility_date": "${COMPAT_DATE}",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "workers_dev": true,
+  "env": {
+    "weblox2": {
+      "name": "weblox-2",
+      "main": "./worker/${WORKER_FILE}",
+      "assets": { "directory": "./public", "binding": "ASSETS" }
+    },
+    "weblox3": {
+      "name": "weblox-3",
+      "main": "./worker/${WORKER_FILE}",
+      "assets": { "directory": "./public", "binding": "ASSETS" }
+    },
+    "weblox4": {
+      "name": "weblox-4",
+      "main": "./worker/${WORKER_FILE}",
+      "assets": { "directory": "./public", "binding": "ASSETS" }
+    }
+  }
+}
+JSON
+
 printf '%s\n' "${FORK_COMMIT}" > "${SITE_DIR}/fork-commit.txt"
-log "done — deploy the manifest at deploy-artifacts/weblox/deploy.json"
+log "done — deploy deploy-artifacts/weblox/deploy.json (Sites) or wrangler.jsonc (Cloudflare Workers)"

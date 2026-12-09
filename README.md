@@ -36,21 +36,22 @@ GitHub Pages **cannot** host this. It needs a long-running Bun process and WebSo
 
 ## This repository
 
-Private, at <https://github.com/995465698756624895295rizz/weblox-vps>. Cloning is covered once,
+Public, at <https://github.com/995465698756624895295rizz/weblox-vps>. Cloning is covered once,
 in [Quick start](#quick-start); this section is only about the GitHub side.
 
 Push changes with `git push` from `main`, from a machine already signed in to GitHub. If a push
 seems to hang, a credential window is probably waiting behind other windows; `gh auth setup-git`
 makes git use the CLI's stored login instead of prompting.
 
-To make it public:
+To make it private again:
 
 ```bash
-gh repo edit --visibility public --accept-visibility-change-consequences
+gh repo edit --visibility private --accept-visibility-change-consequences
 ```
 
-Keep it private unless you are sure: the deployment exposes an instance with no login of its
-own, and anyone with the URL is running code your server serves.
+GitHub Pages on a free account needs a public repository, so the shell stops publishing if you
+do. The deployment exposes an instance with no login of its own, and anyone with the URL is
+running code your server serves.
 
 ---
 
@@ -61,7 +62,26 @@ There is a second deployment path that needs no server at all: [ninzpy/Robot](ht
 Wisp relay, Workers Static Assets for the client, and the engine streamed from Roblox's CDN rather
 than stored, so nothing approaches the per-asset size limit.
 
-Live and public: <https://weblox-wsvesr.freebuff.site>
+Live and public: <https://weblox-1.weblox-9954.workers.dev>, and the same app at
+`weblox-2`, `weblox-3` and `weblox-4` on the same subdomain. The original Freebuff
+site is <https://weblox-wsvesr.freebuff.site>.
+
+The build also deploys straight to Cloudflare Workers. `build.sh` writes
+`deploy-artifacts/weblox/wrangler.jsonc` with the four Workers, each with the same
+code and assets:
+
+```bash
+bunx wrangler login
+bunx wrangler deploy -c deploy-artifacts/weblox/wrangler.jsonc --env=""
+bunx wrangler deploy -c deploy-artifacts/weblox/wrangler.jsonc --env weblox2
+bunx wrangler deploy -c deploy-artifacts/weblox/wrangler.jsonc --env weblox3
+bunx wrangler deploy -c deploy-artifacts/weblox/wrangler.jsonc --env weblox4
+```
+
+The first deploy on a new account also needs a workers.dev subdomain. Wrangler prints
+the dashboard link when it is missing. The four Workers share the account's free daily
+request allowance (100,000 requests), so they are four addresses, not four separate
+quotas.
 
 Anyone with the link can open the launcher. It is an unauthenticated proxy of roblox.com, so
 keep the URL to people you trust — do not post it somewhere it turns into a phishing landing
@@ -203,8 +223,7 @@ How it is put together:
   responses are left alone — isolation is a document policy, and rebuilding every image through the
   worker only makes them slower. `credentialless` also replaces the mirror's own `require-corp`,
   which would block third-party images inside the proxied page.
-- **`pages/config.js`** — the target and the Wisp relay. `?wisp=wss://…` overrides the relay for a
-  test without editing the file.
+- **`pages/config.js`** — the target and the Wisp relay. `?wisp=wss://…` overrides the relay, and `?target=https://…/blox/` points the shell at another mirror, without editing the file.
 - **`deploy/pages/`** — the pinned Scramjet packages (`bun install && bun vendor.mjs`, run by the
   workflow) and the local static server. `pages/vendor/` is generated and gitignored.
 - **`.github/workflows/pages.yml`** — vendors those files and publishes `pages/` with the Pages
@@ -444,8 +463,8 @@ runs only after the repo is cloned:
 sudo apt-get update && sudo apt-get install -y git
 ```
 
-This repo is private, so a bare `git clone` fails: GitHub does not accept a password over HTTPS.
-Pick one.
+This repo is public, so a bare `git clone` works over HTTPS. The options below are for a
+private copy or a server that needs a deploy key. Pick one.
 
 **Deploy key** — recommended for a server, read-only, revocable per machine. Generate a key if
 the VPS has none, add the public half under *Settings → Deploy keys* with write access **off**,

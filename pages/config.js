@@ -11,6 +11,6 @@
 //   wss://wisp.mercurywork.shop/     public demo, 500 kB/s per IP, shared
 //   wss://your-relay.example/wisp/   your own wisp-js (or any Wisp server)
 window.WEBLOX_PROXY = {
-  target: "https://weblox-wsvesr.freebuff.site/blox/",
+  target: "https://weblox-1.weblox-9954.workers.dev/blox/",
   wisp: "wss://wisp.mercurywork.shop/",
 };

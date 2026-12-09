@@ -26,6 +26,9 @@ desktop.ini
 # Freebuff local tool state
 .freebuff/
 
+# Wrangler local state
+.wrangler/
+
 # Site deploy staging (built assets, not source)
 deploy-artifacts/
 pages/vendor/
