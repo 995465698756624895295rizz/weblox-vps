@@ -15,6 +15,12 @@ export function allowedTarget(target: URL, hosts: RegExp): boolean {
   return target.protocol === "https:" && (target.port === "" || target.port === "443") && hosts.test(target.hostname);
 };
 
+// A browser page from another origin may not use the relay. A script can omit
+// or forge Origin, so this refuses cross-site pages, not scripts.
+export function originRefused(requestUrl: string, origin: string | null): boolean {
+  return origin !== null && origin !== new URL(requestUrl).origin;
+};
+
 export const BUFFER = 128;
 export const MAX_STREAMS = 256;
 

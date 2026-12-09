@@ -8,6 +8,7 @@ import {
   UNREACHABLE,
   VOLUNTARY,
   WispSession,
+  originRefused,
   type WispSocket,
   type WispTransport,
 } from "./wisp-core";
@@ -16,10 +17,9 @@ export function handleWisp(request: Request): Response {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("Expected a WebSocket upgrade", { status: 426 });
   }
-  // Only this site's pages may use the relay: another origin would turn it into
-  // a free tunnel. A browser always sends Origin; local tools may omit it.
-  const origin = request.headers.get("Origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  // A browser page from another origin is refused, so another site cannot use
+  // this relay as a free tunnel. Local tools may omit Origin.
+  if (originRefused(request.url, request.headers.get("Origin"))) {
     return new Response("origin refused", { status: 403 });
   }
   const pair = new WebSocketPair();

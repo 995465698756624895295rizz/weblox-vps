@@ -14,7 +14,7 @@ const HOP_BY_HOP = /^(connection|keep-alive|proxy-.*|te|trailer|transfer-encodin
 // A header name is a token; a value is visible bytes. CR, LF or NUL in a value
 // would split the upstream request, and an invalid name makes Headers throw.
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const SAFE_VALUE = /^[	 -~-ÿ]*$/;
+const SAFE_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
 const DROP_REQUEST = /^(host|content-length|connection|accept-encoding|cf-.*|sec-fetch-.*)$/i;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_HOPS = 6;
@@ -34,6 +34,28 @@ function b64(text: string): string {
 
 function unb64(text: string): string {
   return new TextDecoder().decode(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
+}
+
+// A header list from the page is a JSON array of [name, value] strings. Return
+// null for anything else, or for a name or value that would make Headers.append
+// throw or split the upstream request. The caller answers 400, never 500.
+export function parseHeaderList(text: string): [string, string][] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(unb64(text));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const pairs: [string, string][] = [];
+  for (const pair of parsed) {
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+      return null;
+    }
+    if (!TOKEN.test(pair[0]) || !SAFE_VALUE.test(pair[1])) return null;
+    pairs.push([pair[0], pair[1]]);
+  }
+  return pairs;
 }
 
 export async function handleProxyFetch(request: Request): Promise<Response> {
@@ -64,21 +86,9 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
   const headerText = request.headers.get("x-blox-headers");
   let incoming: [string, string][] = [];
   if (headerText) {
-    try {
-      const parsed = JSON.parse(unb64(headerText));
-      if (!Array.isArray(parsed)) throw new Error("not a list");
-      for (const pair of parsed) {
-        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
-          return refused(400, "bad headers");
-        }
-        if (!TOKEN.test(pair[0]) || !SAFE_VALUE.test(pair[1])) {
-          return refused(400, "bad headers");
-        }
-        incoming.push([pair[0], pair[1]]);
-      }
-    } catch {
-      return refused(400, "bad headers");
-    }
+    const parsed = parseHeaderList(headerText);
+    if (!parsed) return refused(400, "bad headers");
+    incoming = parsed;
   }
 
   let body: ArrayBuffer | null = null;

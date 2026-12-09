@@ -183,10 +183,39 @@ test -s src/fetchproxy.ts \
 	|| die "the /proxyfetch route did not get copied"
 grep -q 'handleProxyFetch' src/worker.ts \
 	|| die "the /proxyfetch route did not apply — worker.ts changed upstream?"
-grep -q 'SAFE_VALUE' src/fetchproxy.ts \
-	|| die "the relay forwards invalid header names or values"
-grep -q 'origin refused' src/wisp.ts \
-	|| die "the Wisp relay accepts any origin"
+cat > src/header-check.mjs <<'JS'
+import { parseHeaderList } from "./fetchproxy.ts";
+const b64 = (text) => Buffer.from(text).toString("base64");
+const bad = [
+  JSON.stringify([["x-test", "a" + String.fromCharCode(13, 10) + "b"]]),
+  JSON.stringify([["bad name", "x"]]),
+  JSON.stringify([["x-test", "a" + String.fromCharCode(0) + "b"]]),
+  "{",
+  JSON.stringify({ x: 1 }),
+  JSON.stringify([["x-test"]]),
+];
+for (const text of bad) {
+  if (parseHeaderList(b64(text)) !== null) {
+    console.error("accepted:", JSON.stringify(text));
+    process.exit(1);
+  }
+}
+const ok = parseHeaderList(b64(JSON.stringify([["x-ok", "fine"]])));
+if (!ok || ok.length !== 1 || ok[0][0] !== "x-ok") process.exit(1);
+JS
+bun src/header-check.mjs || die "the relay accepts invalid header names or values"
+rm -f src/header-check.mjs
+grep -q 'parseHeaderList(headerText)' src/fetchproxy.ts 	|| die "the relay handler skips the header check"
+cat > src/origin-check.mjs <<'JS'
+import { originRefused } from "./wisp-core.ts";
+if (!originRefused("https://a.example/wisp/", "https://b.example")) process.exit(1);
+if (!originRefused("https://a.example/wisp/", "https://a.example:8443")) process.exit(1);
+if (originRefused("https://a.example/wisp/", "https://a.example")) process.exit(1);
+if (originRefused("https://a.example/wisp/", null)) process.exit(1);
+JS
+bun src/origin-check.mjs || die "the Wisp relay accepts a foreign origin"
+rm -f src/origin-check.mjs
+grep -q 'originRefused(request.url' src/wisp.ts 	|| die "the Wisp handler skips the origin check"
 grep -q 'allowedTarget(target, ALLOWED_HOST)' src/fetchproxy.ts \
 	|| die "the /proxyfetch target lost the shared allowlist"
 grep -q 'allowedTarget(next, ALLOWED_HOST)' src/fetchproxy.ts \
