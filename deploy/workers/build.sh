@@ -178,6 +178,12 @@ test -s src/proxy-asset.ts \
 	|| die "the proxy asset helper did not get copied"
 grep -q 'The description could not be loaded here.' webblox/host.js \
 	|| die "the description fallback did not apply — host.js changed upstream?"
+grep -q 'async function relayed(' webblox/host.js \
+	|| die "the launcher's HTTP did not move to /proxyfetch — host.js changed upstream?"
+! grep -q 'await transport;' webblox/host.js \
+	|| die "the Wisp boot gate survived — host.js changed upstream?"
+grep -q 'function framedSignIn' webblox/host.js \
+	|| die "the framed sign-in layer did not apply — host.js changed upstream?"
 
 # The relay is upstream's, unchanged. Queuing streams past the Worker's outbound
 # socket cap looked like a fix, but long-lived keep-alive streams then held every

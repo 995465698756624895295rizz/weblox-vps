@@ -72,7 +72,6 @@
       reloadOnce("isolation", "This browser did not grant cross-origin isolation, so the WebAssembly engine cannot start here.");
     }
     sessionStorage.removeItem(BOOT_KEY);
-    return navigator.serviceWorker.controller;
   }
 
   // The frame's own first load is what says the mirror is actually there.

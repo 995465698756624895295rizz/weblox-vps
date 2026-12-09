@@ -73,8 +73,12 @@ edit(
     "// Roblox CDN assets go through the Worker's fetch() (see /cdnfetch): a Worker\n" +
     "// holds only a handful of outbound sockets, so relaying a feed of thumbnails\n" +
     "// failed every image past the first few.\n" +
-    "const CDN_HOST = /(^|\\.)rbxcdn\\.com$/i;",
-  "static.cloudflareinsights.com",
+    "const CDN_HOST = /(^|\\.)rbxcdn\\.com$/i;\n" +
+    "// The API gets the same treatment for a different reason: the Worker's raw\n" +
+    "// socket to a Roblox host behind Cloudflare's own network fails during the\n" +
+    "// TLS handshake (`tls handshake eof`), while its fetch() can reach it.\n" +
+    "const API_HOST = /(^|\\.)roblox\\.com$/i;",
+  "const API_HOST = ",
 );
 
 // Route those CDN requests to the Worker instead of the socket relay.
@@ -87,8 +91,202 @@ edit(
     "      const hit = await fetch(`/cdnfetch?url=${encodeURIComponent(request.url)}`);\n" +
     "      if (hit.ok) return hit;\n" +
     "    } catch {}\n" +
+    "  }\n" +
+    "  // The API cannot use the raw socket relay for the same reason: the Worker's\n" +
+    "  // connect() to a host behind Cloudflare's network fails the TLS handshake.\n" +
+    "  // /proxyfetch is one fetch() per request; unpack the response it wraps.\n" +
+    "  if (request.method !== \"HEAD\" && API_HOST.test(new URL(request.url).hostname)) {\n" +
+    "    try {\n" +
+    "      const url = new URL(\"/proxyfetch\", location.origin);\n" +
+    "      url.searchParams.set(\"url\", request.url);\n" +
+    "      const sent = {};\n" +
+    "      for (const [name, value] of request.headers) sent[name] = value;\n" +
+    "      // The page's cookie jar holds the session; the relay sends the cookies it\n" +
+    "      // is given and keeps the other origin's Set-Cookie lines in the response.\n" +
+    "      if (!sent.cookie && self.cookieStore) {\n" +
+    "        try {\n" +
+    "          const cookies = await self.cookieStore.getAll();\n" +
+    "          if (cookies.length) sent.cookie = cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join(\"; \");\n" +
+    "        } catch {}\n" +
+    "      }\n" +
+    "      const headers = new Headers({\n" +
+    "        \"x-blox-method\": request.method,\n" +
+    "        \"x-blox-headers\": btoa(JSON.stringify(sent)),\n" +
+    "      });\n" +
+    "      const body = request.method === \"GET\" ? undefined : await request.arrayBuffer();\n" +
+    "      const hit = await fetch(url, { method: \"POST\", headers, body });\n" +
+    "      if (hit.ok) {\n" +
+    "        const status = Number(hit.headers.get(\"x-blox-status\") ?? hit.status);\n" +
+    "        const statusText = decodeURIComponent(hit.headers.get(\"x-blox-status-text\") ?? \"\");\n" +
+    "        const out = new Headers();\n" +
+    "        try {\n" +
+    "          for (const [name, value] of JSON.parse(atob(hit.headers.get(\"x-blox-headers\") ?? \"\"))) {\n" +
+    "            if (name.toLowerCase() !== \"set-cookie\") out.append(name, value);\n" +
+    "          }\n" +
+    "        } catch {}\n" +
+    "        return new Response(hit.body, { status, statusText, headers: out });\n" +
+    "      }\n" +
+    "    } catch {}\n" +
     "  }",
-  "CDN_HOST.test(",
+  "x-blox-headers",
+);
+
+// The launcher sent its HTTP over the Wisp relay, whose raw socket to Roblox dies
+// in the TLS handshake (`tls handshake eof`) on a Worker. Its API now uses
+// /proxyfetch, one ordinary fetch() per request; the Wisp socket is gone from the
+// page, and boot no longer waits for one that never answers.
+edit(
+  "webblox/host.js",
+  'const WISP_KEY = "blox.wisp";',
+  "// The launcher's HTTP goes through the Worker's fetch() relay (/proxyfetch).",
+  "fetch() relay (/proxyfetch)",
+);
+
+edit(
+  "webblox/host.js",
+  `// ---- Wisp transport ---------------------------------------------------------
+
+// Opened with ?wisp=<server> (the opener may be on another origin, so
+// localStorage cannot carry it), the page remembers that server for the joins
+// that follow. Otherwise it uses /wisp/ on this host, which server.ts serves.
+
+function wispUrl() {
+  const url = new URL(location.href);
+  const given = url.searchParams.get("wisp");
+  if (given !== null) {
+    if (/^wss?:\\/\\//i.test(given)) localStorage.setItem(WISP_KEY, given);
+    url.searchParams.delete("wisp");
+    history.replaceState(history.state, "", url);
+  }
+  const stored = localStorage.getItem(WISP_KEY);
+  if (stored && /^wss?:\\/\\//i.test(stored)) return stored;
+  return \`\${location.protocol === "https:" ? "wss" : "ws"}://\${location.host}/wisp/\`;
+}
+
+const WISP = wispUrl();`,
+  "// ---- HTTP transport ---------------------------------------------------------",
+  "---- HTTP transport",
+);
+
+edit(
+  "webblox/host.js",
+  `// Epoxy waits forever on a Wisp server that never answers; give up instead.
+const REQUEST_TIMEOUT_MS = 30_000;
+
+const transport = (async () => {
+  const { default: EpoxyTransport } = await import(new URL("epoxy.mjs", ROOT).href);
+  const epoxy = new EpoxyTransport({ wisp: WISP });
+  await epoxy.init();
+  return epoxy;
+})();
+
+// ---- Cookie jar ---------------------------------------------------------------`,
+  "// ---- Cookie jar ---------------------------------------------------------------",
+  "---- Cookie jar",
+);
+
+edit(
+  "webblox/host.js",
+  "async function upstream({ url, method, headers, body }) {",
+  `// The Worker's fetch() reaches Roblox; its raw socket to a Roblox host fails
+// during the TLS handshake (\`tls handshake eof\`). /proxyfetch is one ordinary
+// fetch() per request, and it returns the status and headers inside its own.
+function b64(text) {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function unb64(text) {
+  return new TextDecoder().decode(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
+}
+
+async function relayed(target, method, body, headers) {
+  const url = new URL("/proxyfetch", location.origin);
+  url.searchParams.set("url", target.href);
+  const meta = new Headers();
+  meta.set("x-blox-method", method);
+  meta.set("x-blox-headers", b64(JSON.stringify(headers)));
+  let payload = body;
+  if (payload && typeof payload !== "string" && !(payload instanceof Blob) && !(payload instanceof ArrayBuffer)) {
+    payload = await new Response(payload).arrayBuffer();
+  }
+  const response = await fetch(url, {
+    method: "POST",
+    headers: meta,
+    body: payload ?? undefined,
+    credentials: "omit",
+  });
+  if (!response.headers.has("x-blox-status")) {
+    let detail = "";
+    try {
+      detail = (await response.text()).trim();
+    } catch {}
+    throw new Error(\`\${target.hostname}: \${detail || \`relay answered \${response.status}\`}\`);
+  }
+  let list = [];
+  try {
+    const parsed = JSON.parse(unb64(response.headers.get("x-blox-headers") ?? ""));
+    if (Array.isArray(parsed)) list = parsed;
+  } catch {}
+  return {
+    status: Number(response.headers.get("x-blox-status")),
+    statusText: decodeURIComponent(response.headers.get("x-blox-status-text") ?? ""),
+    headers: list,
+    body: await response.arrayBuffer(),
+  };
+}
+
+async function upstream({ url, method, headers, body }) {`,
+  "async function relayed(",
+);
+
+edit(
+  "webblox/host.js",
+  `  const epoxy = await transport;
+  let timer;
+  const response = await Promise.race([
+    epoxy.request(target, method, body && body.byteLength ? body : null, [...out], undefined),
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(\`no answer from \${target.hostname} through the Wisp server \${WISP} in \${REQUEST_TIMEOUT_MS / 1000}s\`)),
+        REQUEST_TIMEOUT_MS,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+  let data = await new Response(response.body).arrayBuffer();`,
+  `  const response = await relayed(target, method, body && body.byteLength ? body : null, [...out]);
+  let data = response.body;`,
+  "const response = await relayed(",
+);
+
+edit(
+  "webblox/host.js",
+  "  // Roblox limits requests per IP, and the IP it sees is the Wisp server's.\n  if (result.status === 429) throw new Error(`Roblox is rate-limiting the Wisp server (${WISP}). Try again in a minute, or open this page with ?wisp=<another server>.`);",
+  "  // Roblox limits requests per IP, and the IP it sees is this Worker's.\n  if (result.status === 429) throw new Error(\"Roblox is rate-limiting this site. Try again in a minute.\");",
+  "rate-limiting this site",
+);
+
+edit(
+  "webblox/host.js",
+  "  await controlled();\n  await transport;\n  const placeId =",
+  "  await controlled();\n  const placeId =",
+  "const placeId =",
+);
+
+// The comments that called the relay epoxy are now wrong; keep them true.
+edit(
+  "webblox/host.js",
+  "// page, not www.roblox.com, and epoxy sets length and host itself.",
+  "// page, not www.roblox.com, and the relay sets length and host itself.",
+  "the relay sets length and host itself",
+);
+
+edit(
+  "webblox/host.js",
+  "// Dropped from what Roblox sent: epoxy already decoded the body, the cookies",
+  "// Dropped from what Roblox sent: the relay already decoded the body, the cookies",
+  "the relay already decoded the body",
 );
 
 copyFileSync(fileURLToPath(new URL("./cdn.ts", import.meta.url)), `${work}/src/cdn.ts`);
@@ -631,6 +829,59 @@ function signInWindow() {
   return popup;
 }`,
   "function signInWindow",
+);
+
+// A page in another site's frame (the GitHub Pages shell) cannot use a popup for
+// the sign-in. The frame gets its own storage partition, a popup gets another, and
+// this origin's COOP header cuts the opener; the frame never sees the cookie the
+// popup sets. The login page goes in a layer of this page instead: it is the same
+// origin and the same partition, so proxySession() reads the jar it fills.
+edit(
+  "webblox/host.js",
+  "function signInWindow() {\n  let popup = null;",
+  `// The login page in this page, for a viewer that cannot open a popup.
+function framedSignIn() {
+  const layer = document.createElement("div");
+  layer.className = "signin-layer";
+  layer.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:#fff";
+  const frame = document.createElement("iframe");
+  frame.title = "Roblox sign-in";
+  frame.setAttribute("allow", "clipboard-read; clipboard-write; publickey-credentials-get");
+  frame.style.cssText = "width:100%;height:100%;border:0;background:#fff";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close sign-in");
+  close.textContent = "\u00d7";
+  close.style.cssText = "position:absolute;top:10px;right:12px;z-index:2;width:38px;height:38px;border:1px solid #c7cbd4;border-radius:19px;background:#fff;color:#14151a;font:20px/1 system-ui,sans-serif;cursor:pointer";
+  layer.append(frame, close);
+  document.body.append(layer);
+  const handle = {
+    closed: false,
+    location: {
+      href: "about:blank",
+      replace(url) {
+        this.href = new URL(url, location.href).href;
+        frame.src = this.href;
+      },
+    },
+    close() {
+      if (handle.closed) return;
+      handle.closed = true;
+      layer.remove();
+    },
+    focus() {
+      frame.focus();
+    },
+  };
+  close.addEventListener("click", () => handle.close());
+  return handle;
+}
+
+function signInWindow() {
+  // A framed page cannot use a popup: see framedSignIn.
+  if (window.top !== window.self) return framedSignIn();
+  let popup = null;`,
+  "function framedSignIn()",
 );
 
 edit(

@@ -16,7 +16,7 @@ self.addEventListener("activate", (event) => {
 });
 
 function isolate(response) {
-  if (!response || response.status === 101) return response;
+  if (!response) return response;
   const type = response.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("text/html")) return response;
   const headers = new Headers(response.headers);

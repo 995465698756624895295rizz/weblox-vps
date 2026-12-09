@@ -135,9 +135,11 @@ The fixes it applies:
   account menu offers, and renders its own short list and then the three lists `get-sorts` already
   returns, without repeating a game between rows.
 
-**What works there, and what does not.** The launcher loads, the relay reaches `www.roblox.com`,
-`js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
-thumbnails are served through `/cdnfetch` instead of the relay.
+**What works there, and what does not.** The launcher loads, and every HTTP request it makes
+(`*.roblox.com`, `*.rbxcdn.com`) goes through `/proxyfetch` — one Worker `fetch()` per request —
+because the raw-socket relay cannot reach hosts behind Cloudflare's own network (`tls handshake
+eof`). The home feed then renders, and its thumbnails are served through `/cdnfetch` instead of the
+relay. WebSockets keep the Wisp relay.
 
 **Signing in may be challenged, and the sign-in window carries the challenge.** The prompt posts to
 `auth.roblox.com/v2/login` through the relay, that request leaves from Cloudflare, and Roblox answers
@@ -218,8 +220,10 @@ How it is put together:
 **GitHub Actions**, then run the Pages workflow (or push to `main`). The site lands at
 `https://<user>.github.io/weblox-vps/`.
 
-The frame is the mirror page itself, so its own sign-in window, cookie jar, proxy and `/wisp/`
-relay apply exactly as they do on the mirror's address. The mirror sends
+The frame is the mirror page itself, so its own sign-in window, cookie jar and proxy apply
+exactly as they do on the mirror's address. Its Roblox API calls go through `/proxyfetch`,
+so the frame does not need the raw-socket relay for HTTP; WebSockets still use `/wisp/`. The
+mirror sends
 `Cross-Origin-Resource-Policy: cross-origin` on `/blox/` so a cross-origin frame may embed it,
 and the iframe grants `cross-origin-isolated` so its engine gets `SharedArrayBuffer`. A game join
 through the shell was not tested.
@@ -527,7 +531,7 @@ deploy/
   weblox.service.in           # systemd unit template, rendered at install time
   Caddyfile                   # Option B reverse proxy
   cloudflared/config.yml.example   # Option A tunnel ingress
-  pages/serve.mjs             # local static server for the shell in /pages
+  deploy/pages/serve.mjs      # local static server for the shell in /pages
 .env.example                  # runtime settings -> /etc/weblox/weblox.env
 ```
 
