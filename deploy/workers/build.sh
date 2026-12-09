@@ -102,8 +102,79 @@ grep -q 'game.thumb.replace(small, "%2F768%2F432%2F")' webblox/host.js \
 	|| die "the dialog art upgrade did not apply — host.js changed upstream?"
 grep -q '/cdnfetch?url=${encodeURIComponent(image.imageUrl)}' webblox/host.js \
 	|| die "the thumbnail route did not apply — host.js changed upstream?"
-grep -q 'CHALLENGE_CAPTCHA' webblox/host.js \
-	|| die "the sign-in copy did not apply — host.js changed upstream?"
+grep -q 'challengeError' webblox/host.js \
+	|| die "the sign-in challenge handling did not apply — host.js changed upstream?"
+grep -q 'class="start"><button type="button" class="proxy"' webblox/host.js \
+	|| die "the sign-in window button is not visible — host.js changed upstream?"
+grep -q 'proxy-note' webblox/host.js \
+	|| die "the sign-in window note did not apply — host.js changed upstream?"
+grep -q 'It is the real Roblox login page' webblox/host.js \
+	|| die "the sign-in window copy did not apply — host.js changed upstream?"
+grep -q 'function signInTransport(): SignInTransport' proxy/main.ts \
+	|| die "the sign-in fetch transport did not apply — proxy/main.ts changed upstream?"
+grep -q 'transport: signInTransport()' proxy/main.ts \
+	|| die "the sign-in window does not use signInTransport"
+grep -q 'sourcemaps: false' proxy/main.ts \
+	|| die "the sign-in page still injects worker source maps"
+grep -q 'start.classList.add("attention")' webblox/host.js \
+	|| die "a challenged sign-in does not point at the window button"
+grep -q 'throw challengeError(work.next)' webblox/host.js \
+	|| die "the login challenge does not raise challengeError"
+grep -q 'throw challengeError(challenge.type)' webblox/host.js \
+	|| die "the continue challenge does not raise challengeError"
+grep -q "Open Roblox's sign-in window" webblox/host.js \
+	|| die "the sign-in window button label did not apply"
+grep -q 'function signInWindow' webblox/host.js \
+	|| die "the sign-in window is not opened from the account menu"
+grep -q 'askForSession(expired, launched = null, ignore = null)' webblox/host.js \
+	|| die "the sign-in prompt does not take the menu's window"
+grep -q 'pendingSignInWindow' webblox/host.js \
+	|| die "the menu's window is not reused by the prompt"
+grep -q 'askForSession(previousSession !== null, launched, baseline)' webblox/host.js \
+	|| die "the account menu does not skip the current jar cookie"
+grep -q 'const baseline = sessionAvailable ? await proxySession() : null;' webblox/host.js \
+	|| die "the baseline is not limited to a signed-in mirror"
+grep -q 'function trySession(value, manual, restore = null)' webblox/host.js \
+	|| die "a rejected candidate can wipe the active session"
+grep -q 'trySession(value, false, { value: previous, manual: previousManual })' webblox/host.js \
+	|| die "the sign-in wait does not restore the active session"
+grep -q 'failures >= 3' webblox/host.js \
+	|| die "a persistent validation error retries once a second forever"
+grep -q 'value === ignore' webblox/host.js \
+	|| die "the sign-in wait does not ignore the baseline cookie"
+grep -q 'waitForProxySession(stopped, ignore, opened ? popup : null)' webblox/host.js \
+	|| die "the sign-in prompt does not pass the baseline and popup to the wait"
+grep -q 'The sign-in window closed before Roblox finished.' webblox/host.js \
+	|| die "a closed sign-in window reports a timeout"
+grep -q 'failures >= 3' webblox/host.js \
+	|| die "a persistent validation error retries once a second forever"
+grep -q '/proxyfetch' proxy/main.ts \
+	|| die "the sign-in window does not use /proxyfetch"
+test -s proxy/captcha-log.ts \
+	|| die "the CAPTCHA log did not get copied"
+grep -q 'const watched = method !== "HEAD" && captchaTraffic(remote);' proxy/main.ts \
+	|| die "the CAPTCHA log does not watch the sign-in traffic"
+grep -q 'noteCaptcha(method, remote.href, status, sent, answer, list);' proxy/main.ts \
+	|| die "the CAPTCHA answer is not recorded"
+grep -q 'armCaptchaLog();' proxy/main.ts \
+	|| die "the CAPTCHA log panel is not armed"
+human_hosts='perimeterx\.net|px-cdn\.net|px-cloud\.net|pxchk\.net|px-client\.net|hsprotect\.net'
+grep -qF "$human_hosts" src/wisp-core.ts \
+	|| die "the HUMAN Security captcha hosts are not allowed"
+grep -qF "$human_hosts" proxy/main.ts \
+	|| die "the sign-in address bar does not allow the HUMAN Security captcha hosts"
+grep -q 'The login page did not finish loading. Press Go to load it again.' proxy/main.ts \
+	|| die "the blank login hint did not apply — proxy/main.ts changed upstream?"
+! grep -q 'setTimeout(retryBlank' proxy/main.ts \
+	|| die "a timer still reloads the sign-in frame and can wipe a CAPTCHA"
+test -s src/fetchproxy.ts \
+	|| die "the /proxyfetch route did not get copied"
+grep -q 'handleProxyFetch' src/worker.ts \
+	|| die "the /proxyfetch route did not apply — worker.ts changed upstream?"
+grep -q 'proxyAssetPath' src/worker.ts \
+	|| die "the worker asset route did not apply — worker.ts changed upstream?"
+test -s src/proxy-asset.ts \
+	|| die "the proxy asset helper did not get copied"
 grep -q 'The description could not be loaded here.' webblox/host.js \
 	|| die "the description fallback did not apply — host.js changed upstream?"
 
@@ -121,6 +192,14 @@ fi
 
 log "building static assets"
 bun scripts/build.mjs
+
+# A worker's importScripts of a data: URL does not pass through the service worker.
+# Scramjet rewrote it to a path on this origin, which 404s or is too long for the edge;
+# the worker never started. Keep data: and blob: native instead.
+log "keeping data: worker scripts native"
+bun "${SELF_DIR}/patch-scramjet.mjs" "public/proxy/scramjet/scramjet.js"
+grep -qF '^(data|blob):/i.test(n)?n:(0,A.Oy)' public/proxy/scramjet/scramjet.js \
+	|| die "the Scramjet rewrite guard did not apply — scramjet.js changed upstream?"
 
 log "bundling the worker"
 mkdir -p dist

@@ -1,0 +1,203 @@
+// HTTP relay for the sign-in window (/proxy/).
+//
+// The Wisp relay carries raw TLS over cloudflare:sockets, and a Worker may hold
+// only a handful of those sockets at once. Roblox's login page asks for about 240
+// resources, so the connections past that cap died during the TLS handshake and
+// the login form stayed empty. This route carries one fetch() per resource
+// instead: fetch() has no such cap, and the response's cookies come back with it.
+//
+// It is not a general proxy. The host allowlist is the same one the Wisp relay
+// uses, every redirect is checked against it, and only same-origin pages may call it.
+import { ALLOWED_HOST } from "./wisp-core";
+
+const HOP_BY_HOP = /^(connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade)$/i;
+const DROP_REQUEST = /^(host|content-length|connection|accept-encoding|cf-.*|sec-fetch-.*)$/i;
+const MAX_BODY = 8 * 1024 * 1024;
+const MAX_HOPS = 6;
+
+function refused(status: number, message: string): Response {
+  return new Response(message, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+function b64(text: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function unb64(text: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
+}
+
+export async function handleProxyFetch(request: Request): Promise<Response> {
+  if (request.method !== "POST") return refused(405, "POST only");
+  // Only pages on this site may use it: another origin would turn the route into
+  // a proxy for its traffic and spend this deployment's request quota.
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== "same-origin") {
+    return refused(403, "cross-site request refused");
+  }
+
+  const raw = new URL(request.url).searchParams.get("url");
+  if (!raw) return refused(400, "missing url");
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return refused(400, "bad url");
+  }
+  if (target.protocol !== "https:" || !ALLOWED_HOST.test(target.hostname)) {
+    return refused(403, "host not allowed");
+  }
+
+  let method = (request.headers.get("x-blox-method") ?? "GET").toUpperCase();
+  if (!/^[A-Z]+$/.test(method)) return refused(400, "bad method");
+  const headerText = request.headers.get("x-blox-headers");
+  let incoming: [string, string][] = [];
+  if (headerText) {
+    try {
+      const parsed = JSON.parse(unb64(headerText));
+      if (!Array.isArray(parsed)) throw new Error("not a list");
+      incoming = parsed.filter(
+        (pair: unknown): pair is [string, string] =>
+          Array.isArray(pair) &&
+          pair.length === 2 &&
+          typeof pair[0] === "string" &&
+          typeof pair[1] === "string",
+      );
+    } catch {
+      return refused(400, "bad headers");
+    }
+  }
+
+  let body: ArrayBuffer | null = null;
+  if (method !== "GET" && method !== "HEAD") {
+    body = await request.arrayBuffer();
+    if (body.byteLength > MAX_BODY) return refused(413, "body too large");
+  }
+
+  // A redirect can set a cookie the next hop needs. The final response carries
+  // every Set-Cookie line, so the page's real jar still receives them. The relay's
+  // own jar keeps each cookie's domain and path: a redirect to another allowed host
+  // must not receive the cookies of the host it left.
+  type JarCookie = { name: string; value: string; domain: string; path: string; hostOnly: boolean };
+  const jar: JarCookie[] = [];
+  const remember = (line: string, host: string) => {
+    const [pair = "", ...attrs] = line.split(";");
+    const at = pair.indexOf("=");
+    if (at <= 0) return;
+    const name = pair.slice(0, at).trim();
+    const value = pair.slice(at + 1).trim();
+    let domain = host.toLowerCase();
+    let hostOnly = true;
+    let path = "/";
+    for (const attr of attrs) {
+      const eq = attr.indexOf("=");
+      const key = (eq < 0 ? attr : attr.slice(0, eq)).trim().toLowerCase();
+      const val = eq < 0 ? "" : attr.slice(eq + 1).trim();
+      if (key === "domain" && val) {
+        domain = val.replace(/^\./, "").toLowerCase();
+        hostOnly = false;
+      } else if (key === "path" && val.startsWith("/")) {
+        path = val;
+      }
+    }
+    const index = jar.findIndex((c) => c.name === name && c.domain === domain && c.path === path);
+    const cookie = { name, value, domain, path, hostOnly };
+    if (index >= 0) jar[index] = cookie;
+    else jar.push(cookie);
+  };
+  const cookieHeader = (host: string, path: string) =>
+    jar
+      .filter((c) => {
+        const domainOk = c.hostOnly ? host === c.domain : host === c.domain || host.endsWith(`.${c.domain}`);
+        const pathOk = path === c.path || path.startsWith(c.path.endsWith("/") ? c.path : `${c.path}/`);
+        return domainOk && pathOk;
+      })
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ");
+  for (const [name, value] of incoming) {
+    if (name.toLowerCase() !== "cookie") continue;
+    for (const part of value.split(";")) {
+      const at = part.indexOf("=");
+      if (at > 0) {
+        jar.push({
+          name: part.slice(0, at).trim(),
+          value: part.slice(at + 1).trim(),
+          domain: target.hostname.toLowerCase(),
+          path: "/",
+          hostOnly: true,
+        });
+      }
+    }
+  }
+
+  const passed = incoming.filter(([name]) => !DROP_REQUEST.test(name));
+  const setCookies: string[] = [];
+  let current = target;
+
+  for (let hop = 0; hop < MAX_HOPS; hop += 1) {
+    const headers = new Headers();
+    for (const [name, value] of passed) headers.append(name, value);
+    const cookies = cookieHeader(current.hostname.toLowerCase(), current.pathname);
+    if (cookies) headers.set("cookie", cookies);
+
+    let upstream: Response;
+    try {
+      upstream = await fetch(current.href, { method, headers, body, redirect: "manual" });
+    } catch (error) {
+      return refused(502, `upstream failed: ${String((error as Error)?.message ?? error)}`);
+    }
+
+    for (const line of upstream.headers.getSetCookie?.() ?? []) {
+      setCookies.push(line);
+      remember(line, current.hostname);
+    }
+
+    const location = upstream.headers.get("location");
+    if (upstream.status >= 300 && upstream.status < 400 && location) {
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        return refused(502, "bad redirect");
+      }
+      if (next.protocol !== "https:" || !ALLOWED_HOST.test(next.hostname)) {
+        return refused(502, "redirect refused");
+      }
+      if (upstream.status === 303 || ((upstream.status === 301 || upstream.status === 302) && method === "POST")) {
+        method = "GET";
+        body = null;
+      }
+      current = next;
+      continue;
+    }
+
+    const out: [string, string][] = [];
+    upstream.headers.forEach((value, name) => {
+      const lower = name.toLowerCase();
+      if (HOP_BY_HOP.test(name) || lower === "set-cookie" || lower === "set-cookie2") return;
+      // fetch() already undid these, so the bytes below are plain; a copy of either
+      // would make the browser decode twice or cut the body short.
+      if (lower === "content-encoding" || lower === "content-length") return;
+      out.push([name, value]);
+    });
+    for (const line of setCookies) out.push(["set-cookie", line]);
+
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-blox-status": String(upstream.status),
+        "x-blox-status-text": encodeURIComponent(upstream.statusText),
+        "x-blox-headers": b64(JSON.stringify(out)),
+      },
+    });
+  }
+
+  return refused(502, "too many redirects");
+}

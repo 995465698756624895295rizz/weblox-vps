@@ -4,7 +4,11 @@
 // runner (deploy/local/run.mjs) both drive this class through the transport
 // below, so framing, the allowlist and the close reasons have one owner.
 
-export const ALLOWED_HOST = /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com|arkoselabs\.com|funcaptcha\.com)$/i;
+// Roblox's current HUMAN Security challenge loads captcha.js and posts sensor
+// data to these hosts. They are allowed so the challenge can load and finish;
+// the answer is still checked by Roblox, never by this proxy.
+export const ALLOWED_HOST =
+  /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com|arkoselabs\.com|funcaptcha\.com|perimeterx\.net|px-cdn\.net|px-cloud\.net|pxchk\.net|px-client\.net|hsprotect\.net)$/i;
 export const BUFFER = 128;
 export const MAX_STREAMS = 256;
 

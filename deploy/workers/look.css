@@ -213,3 +213,9 @@ body:has(.home) { overflow-x: hidden; }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-state { background: var(--app-hover); color: var(--app-muted); }
 :root[data-appearance="dark"] dialog#cloak-ui .ck-state.on { background: var(--ck-soft); color: var(--ck-accent); }
 :root[data-appearance="dark"] dialog#cloak-ui kbd { background: var(--app-raised-hi); border-color: var(--app-border-strong); color: var(--app-body); }
+
+/* The sign-in window is the way past Roblox's CAPTCHA, so the note under its button
+   says what it carries, and a challenged password sign-in points at the button. */
+.session .proxy-note { margin-top: -4px; color: #9a9da5; font-size: 12.5px; line-height: 1.45; }
+.session .proxy.attention { outline: 3px solid #4f8cff; outline-offset: 2px; animation: blox-attention 1.1s ease-in-out 3; }
+@keyframes blox-attention { 50% { outline-color: transparent; } }

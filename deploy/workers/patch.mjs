@@ -20,6 +20,9 @@ let applied = 0;
 for (const [source, target] of [
   ["wisp-core.ts", "src/wisp-core.ts"],
   ["wisp-adapter.ts", "src/wisp.ts"],
+  ["fetchproxy.ts", "src/fetchproxy.ts"],
+  ["proxy-asset.ts", "src/proxy-asset.ts"],
+  ["captcha-log.ts", "proxy/captcha-log.ts"],
 ]) {
   copyFileSync(fileURLToPath(new URL(`./${source}`, import.meta.url)), `${work}/${target}`);
 }
@@ -441,11 +444,12 @@ edit(
   'game.thumb.replace(small, "%2F768%2F432%2F")',
 );
 
-// A two-step code or a CAPTCHA cannot be shown on this host: the prompt's "Sign in with
-// Roblox" control is display:none in the client's own markup, and there is no proxy
-// browser behind it. Upstream sent those accounts to that control, and the prompt
-// advertised a proxy browser the page does not have, so both are rewritten here.
-const PASTE_COOKIE = "Paste a .ROBLOSECURITY cookie from roblox.com below";
+// Roblox answers a password sign-in from Cloudflare's addresses with a CAPTCHA or a
+// two-step code, and the mirror's own form cannot draw either. The site has a sign-in
+// window (/proxy/) that is Roblox's real login page: it shows the CAPTCHA and takes
+// the code, and its cookie jar is on this origin, so the mirror adopts the session.
+// The prompt now offers that window and points at it when a challenge arrives.
+const PROXY_BUTTON = "Open Roblox's sign-in window";
 
 edit(
   "webblox/host.js",
@@ -455,42 +459,585 @@ edit(
   twostepverification: "This account has 2-step verification. Use Sign in with Roblox above, which can take the code.",
 };`,
   `const CHALLENGE_CAPTCHA =
-  "Roblox wants a CAPTCHA to finish this sign-in, and this mirror cannot show one. ${PASTE_COOKIE}, or use the self-hosted server.";
+  "Roblox wants a CAPTCHA before it accepts this password. Press Open Roblox's sign-in window above: Roblox's own page can show the CAPTCHA there, and this page takes the session when it is done.";
 const CHALLENGE_TWO_STEP =
-  "This account has 2-step verification, and this mirror cannot show the code prompt. ${PASTE_COOKIE}, or use the self-hosted server.";
+  "This account needs a two-step code. Press Open Roblox's sign-in window above: Roblox's own page can take the code there, and this page takes the session when it is done.";
 const CHALLENGE_HELP = {
   captcha: CHALLENGE_CAPTCHA,
   captchav2: CHALLENGE_CAPTCHA,
   twostepverification: CHALLENGE_TWO_STEP,
-};`,
-  "const CHALLENGE_CAPTCHA =",
+};
+
+// The error carries a flag, so the submit handler can put the cursor on the control
+// that finishes a challenged sign-in instead of leaving the user at the message.
+function challengeError(type) {
+  const error = new Error(challengeHelp(type));
+  error.challenge = true;
+  return error;
+}`,
+  "function challengeError(type)",
 );
 
 edit(
   "webblox/host.js",
   'return CHALLENGE_HELP[type] ?? `Roblox wants a "${type}" check before it accepts a password. Use Sign in with Roblox above.`;',
-  'return CHALLENGE_HELP[type] ?? "Roblox wants an extra check this mirror cannot show, so the sign-in cannot finish here; use the self-hosted server instead.";',
-  "Roblox wants an extra check this mirror cannot show",
+  'return CHALLENGE_HELP[type] ?? "Roblox wants an extra check this window cannot show. Press Open Roblox\'s sign-in window above to finish in Roblox\'s own page.";',
+  "Press Open Roblox's sign-in window above to finish in",
+);
+
+edit(
+  "webblox/host.js",
+  'if (work.next) throw new Error(challengeHelp(work.next));',
+  'if (work.next) throw challengeError(work.next);',
+  'throw challengeError(work.next)',
+);
+
+edit(
+  "webblox/host.js",
+  'if (challenge) throw new Error(challengeHelp(challenge.type));',
+  'if (challenge) throw challengeError(challenge.type);',
+  'throw challengeError(challenge.type)',
 );
 
 // There is deliberately no test of the engine's 2 GiB WebAssembly allocation: a
 // probe has to make that reservation itself, so it can fail where the engine's own
 // allocation would have succeeded. See the README for the measurements.
 
-// The prompt offered a proxy browser the page does not have, and a proxy sign-in that
-// this host cannot serve. Say what the form actually does.
+// The prompt's sign-in-window control is display:none in the client's own
+// markup, and the copy sends a challenged sign-in to a proxy browser the reader has
+// not opened. Both are rewritten: the window is the normal way past the CAPTCHA.
 edit(
   "webblox/host.js",
   `<p>Sign in with your Roblox username and password, or in this site's proxy browser. Either way the session ends up here, so there is no cookie to copy.</p>`,
-  `<p>Sign in with your Roblox username and password; the session stays in this browser, so the password path has no cookie to copy.</p>`,
-  "so the password path has no cookie to copy.",
+  `<p>Sign in with your Roblox username and password, or in Roblox's own login window. The session stays in this browser, so there is no cookie to copy.</p>`,
+  "so there is no cookie to copy.",
 );
 
 edit(
   "webblox/host.js",
   `<p>Roblox asks some sign-ins for a CAPTCHA or a two-step code; only the proxy browser can show those.</p>`,
-  `<p>If Roblox asks for a CAPTCHA or a two-step code, this mirror cannot show it; paste a <code>.ROBLOSECURITY</code> cookie from roblox.com below instead.</p>`,
-  "paste a <code>.ROBLOSECURITY</code> cookie from roblox.com below instead.",
+  `<p>If Roblox asks for a CAPTCHA or a two-step code, press <strong>Open Roblox's sign-in window</strong>: only Roblox's page can show those. You can also paste a <code>.ROBLOSECURITY</code> cookie below.</p>`,
+  "only Roblox's page can show those",
+);
+
+edit(
+  "webblox/host.js",
+  `<p class="start"><button style="display: none;" type="button" class="proxy"><i class="fa-brands fa-roblox" aria-hidden="true"></i>Sign in with Roblox</button></p>`,
+  `<p class="start"><button type="button" class="proxy"><i class="fa-brands fa-roblox" aria-hidden="true"></i>${PROXY_BUTTON}</button></p>
+        <p class="proxy-note">Roblox's own login page, which can show its CAPTCHA and two-step code. Keep that window open until this page says you are signed in.</p>`,
+  "class=\"proxy-note\"",
+);
+
+edit(
+  "webblox/host.js",
+  `        ? 'Finish signing in in the window that opened (choose "Email me a One Time Code"). This page takes the session over as soon as Roblox sets it.'`,
+  `        ? 'Finish signing in in the window that opened. It is the real Roblox login page, which can show a CAPTCHA and a two-step code; this page takes the session over as soon as Roblox sets it.'`,
+  "It is the real Roblox login page",
+);
+
+edit(
+  "webblox/host.js",
+  'Allow pop-ups for this site, then press Sign in with Roblox again.',
+  'Allow pop-ups for this site, then press Open Roblox\'s sign-in window again.',
+  "then press Open Roblox's sign-in window again",
+);
+
+edit(
+  "webblox/host.js",
+  "then press Sign in with Roblox again, or paste your cookie.",
+  "then press Open Roblox's sign-in window again, or paste your cookie.",
+  "or paste your cookie.",
+);
+
+edit(
+  "webblox/host.js",
+  `    start.addEventListener("click", async () => {
+      error.textContent = "";
+      start.disabled = true;`,
+  `    start.addEventListener("click", async () => {
+      error.textContent = "";
+      start.classList.remove("attention");
+      start.disabled = true;`,
+  "start.classList.remove(\"attention\");",
+);
+
+edit(
+  "webblox/host.js",
+  `      } catch (err) {
+        working.textContent = "";
+        submit.disabled = false;
+        start.disabled = false;
+        useCookie.disabled = false;
+        password.value = "";
+        return fail(err?.message || String(err));
+      }`,
+  `      } catch (err) {
+        working.textContent = "";
+        submit.disabled = false;
+        start.disabled = false;
+        useCookie.disabled = false;
+        password.value = "";
+        fail(err?.message || String(err));
+        // A challenge is not a dead end: the sign-in window is Roblox's own page and
+        // can show the CAPTCHA or take the code. Put the cursor on that control.
+        if (err?.challenge) {
+          start.classList.add("attention");
+          start.focus();
+        }
+        return;
+      }`,
+  "start.classList.add(\"attention\");",
+);
+
+// Choosing Sign in should show the webported roblox.com at once, not a form whose
+// password can be challenged. The menu opens the window inside its click (a later
+// window.open is blocked), the prompt starts the wait that already exists, and the
+// proxy's cookie jar supplies the session without a copy step.
+edit(
+  "webblox/host.js",
+  '  return `popup=yes,width=${width},height=${height},left=${left},top=${top}`;\n}',
+  `  return \`popup=yes,width=\${width},height=\${height},left=\${left},top=\${top}\`;
+}
+
+let pendingSignInWindow = null;
+
+// The blank window is painted before the proxy is asked for its URL, so the user
+// never sees a flash of about:blank. Call this inside a click handler.
+function signInWindow() {
+  let popup = null;
+  try {
+    popup = window.open("about:blank", "_blank", popupFeatures());
+  } catch {
+    popup = null;
+  }
+  if (!popup) return null;
+  try {
+    popup.document.title = "Roblox";
+    popup.document.body.style.cssText = "font:16px system-ui,sans-serif;padding:24px;color:#14151a";
+    popup.document.body.textContent = "Opening Roblox…";
+  } catch {
+    // A browser that will not let this page paint the blank window.
+  }
+  return popup;
+}`,
+  "function signInWindow",
+);
+
+edit(
+  "webblox/host.js",
+  'function askForSession(expired) {',
+  'function askForSession(expired, launched = null, ignore = null) {',
+  "ignore = null",
+);
+
+edit(
+  "webblox/host.js",
+  "      accepted = await waitForProxySession(stopped);",
+  "      accepted = await waitForProxySession(stopped, ignore, opened ? popup : null);",
+  "waitForProxySession(stopped, ignore, opened ? popup : null)",
+);
+
+// A user who closes the sign-in window gets an accurate message, not "timed out".
+edit(
+  "webblox/host.js",
+  `      if (!accepted) {
+        showForm();
+        return fail("No session arrived from the proxy browser. Finish signing in there, then press the button again, or paste your cookie.");
+      }`,
+  `      if (!accepted) {
+        showForm();
+        if (opened && popup.closed) return fail("The sign-in window closed before Roblox finished.");
+        return fail("No session arrived from the proxy browser. Finish signing in there, then press the button again, or paste your cookie.");
+      }`,
+  "The sign-in window closed before Roblox finished.",
+);
+
+// A rejected candidate must not take the active account with it. The wait keeps a
+// snapshot of the session it started with and puts it back if Roblox says no.
+edit(
+  "webblox/host.js",
+  `async function trySession(value, manual) {
+  storeSession(value, manual);
+  if (await sessionAccepted()) {
+    localStorage.removeItem(LOGGED_OUT_KEY);
+    return true;
+  }
+  forgetSession();
+  return false;
+}`,
+  `async function trySession(value, manual, restore = null) {
+  const previous = restore?.value ?? null;
+  const previousManual = restore?.manual === true;
+  const fallback = () => {
+    if (restore && previous) storeSession(previous, previousManual);
+    else forgetSession();
+  };
+  storeSession(value, manual);
+  try {
+    if (await sessionAccepted()) {
+      localStorage.removeItem(LOGGED_OUT_KEY);
+      return true;
+    }
+  } catch (error) {
+    fallback();
+    throw error;
+  }
+  fallback();
+  return false;
+}`,
+  "const previous = restore?.value",
+);
+
+edit(
+  "webblox/host.js",
+  `async function waitForProxySession(stopped) {
+  let tried = null;
+  const deadline = Date.now() + SIGNIN_WAIT_MS;
+  while (!stopped.now && Date.now() < deadline) {
+    await sleep(SIGNIN_POLL_MS);
+    if (stopped.now) return false;
+    const value = await proxySession();
+    if (!value || value === tried) continue;
+    tried = value;
+    try {
+      if (await trySession(value, false)) return true;
+    } catch {
+      // Roblox is unreachable right now; keep watching for another cookie.
+    }
+  }
+  return false;
+}`,
+  `async function waitForProxySession(stopped, ignore = null, popup = null) {
+  let tried = null;
+  let failures = 0;
+  let failedValue = null;
+  const previous = savedSession();
+  const previousManual = localStorage.getItem(MANUAL_KEY) === "1";
+  // The proxy URL is same-origin, but the popup can still be about:blank for the
+  // first moment. Decide once it has had a second to navigate; a window from
+  // another origin can look closed once its opener is cut off.
+  let watch = null;
+  const deadline = Date.now() + SIGNIN_WAIT_MS;
+  while (!stopped.now && Date.now() < deadline) {
+    await sleep(SIGNIN_POLL_MS);
+    if (stopped.now) return false;
+    if (watch === null) {
+      try {
+        watch = !!popup && new URL(popup.location.href).origin === location.origin;
+      } catch {
+        watch = false;
+      }
+    }
+    if (watch && popup?.closed) return false;
+    const value = await proxySession();
+    if (!value || value === tried || value === ignore) continue;
+    try {
+      if (await trySession(value, false, { value: previous, manual: previousManual })) return true;
+      tried = value;
+      failures = 0;
+      failedValue = null;
+    } catch {
+      // Roblox is unreachable right now; retry this cookie a few times, then let
+      // a later cookie have a turn instead of asking once a second for ten minutes.
+      if (failedValue !== value) {
+        failedValue = value;
+        failures = 0;
+      }
+      failures += 1;
+      if (failures >= 3) {
+        tried = value;
+        failures = 0;
+        failedValue = null;
+      }
+    }
+  }
+  return false;
+}`,
+  "value === ignore",
+);
+
+edit(
+  "webblox/host.js",
+  `      try {
+        // Never a blank flash while the proxy is asked for its login page.
+        popup.document.title = "Roblox";
+        popup.document.body.style.cssText = "font:16px system-ui,sans-serif;padding:24px;color:#14151a";
+        popup.document.body.textContent = "Opening Roblox…";
+      } catch {
+        // A browser that will not let this page paint the blank window.
+      }`,
+  "      // signInWindow painted the blank window already; do not paint it twice.",
+  "signInWindow painted the blank window already",
+);
+
+edit(
+  "webblox/host.js",
+  `      // Opened from the click, before any await: a pop-up opened later is blocked.
+      const popup = window.open("about:blank", "_blank", popupFeatures());`,
+  `      // Opened from the click, before any await: a pop-up opened later is blocked.
+      const popup = pendingSignInWindow && !pendingSignInWindow.closed ? pendingSignInWindow : signInWindow();
+      pendingSignInWindow = null;`,
+  "pendingSignInWindow = null;",
+);
+
+edit(
+  "webblox/host.js",
+  `    document.body.append(shade);
+    username.focus();`,
+  `    document.body.append(shade);
+    if (launched) {
+      // The account menu already opened the window inside its click, so start the
+      // same wait the window button runs; the user only has to sign in there.
+      pendingSignInWindow = launched;
+      form.hidden = true;
+      waiting.hidden = false;
+      waitingText.textContent = "Opening Roblox's own login page…";
+      start.click();
+    } else {
+      username.focus();
+    }`,
+  "Opening Roblox's own login page…",
+);
+
+edit(
+  "webblox/host.js",
+  `  addAccountButton.addEventListener("click", async () => {
+    current += 1;
+    profileRequest += 1;`,
+  `  addAccountButton.addEventListener("click", async () => {
+    // The webported roblox.com opens from this click; the prompt then watches its
+    // cookie jar, so the .ROBLOSECURITY it holds is plugged in with no copy step.
+    const launched = signInWindow();
+    // When an account is already in use, the jar's cookie is that account, so the
+    // wait ignores it and adds only the new cookie the window sets. Signed out,
+    // there is nothing to protect and a valid cookie already in the jar may be used.
+    const baseline = sessionAvailable ? await proxySession() : null;
+    current += 1;
+    profileRequest += 1;`,
+  "const baseline = sessionAvailable ? await proxySession() : null;",
+);
+
+edit(
+  "webblox/host.js",
+  "      await askForSession(previousSession !== null);",
+  "      await askForSession(previousSession !== null, launched, baseline);",
+  "askForSession(previousSession !== null, launched, baseline)",
+);
+
+// A Worker keeps only a handful of raw sockets open at once, and Scramjet asks for
+// dozens of scripts at once; the connections past the cap fail during the TLS
+// handshake, so the login page's form stayed empty on the first visit. The sign-in
+// page therefore sends its HTTP through /proxyfetch, which is one ordinary fetch()
+// per resource and has no socket cap. WebSockets keep the Wisp relay: they are few,
+// and the login form does not need one.
+// The worker injection's source-map call runs before its helper exists in the
+// worker, so the CAPTCHA worker failed with "$scramjet$pushsourcemap is not
+// defined". The sign-in page does not need source maps; turn them off there.
+edit(
+  "proxy/main.ts",
+  "    scramjetConfig: defaultConfig,",
+  "    scramjetConfig: {\n      ...defaultConfig,\n      flags: { ...defaultConfig.flags, sourcemaps: false },\n    },",
+  "sourcemaps: false",
+);
+
+// The sign-in browser's address bar must also accept Roblox's HUMAN Security
+// challenge hosts, not only roblox.com and Arkose.
+edit(
+  "proxy/main.ts",
+  "const ALLOWED_HOST = /(^|\\.)(roblox\\.com|rbxcdn\\.com|robloxlabs\\.com|arkoselabs\\.com|funcaptcha\\.com)$/i;",
+  "const ALLOWED_HOST = /(^|\\.)(roblox\\.com|rbxcdn\\.com|robloxlabs\\.com|arkoselabs\\.com|funcaptcha\\.com|perimeterx\\.net|px-cdn\\.net|px-cloud\\.net|pxchk\\.net|px-client\\.net|hsprotect\\.net)$/i;",
+  "px-cloud\\.net",
+);
+
+edit(
+  "proxy/main.ts",
+  `async function start(): Promise<void> {`,
+  `type SignInTransport = {
+  init(): Promise<void>;
+  ready: boolean;
+  connect: (...args: any[]) => any;
+  request: (...args: any[]) => Promise<any>;
+};
+
+function b64(text: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function unb64(text: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
+}
+
+function signInTransport(): SignInTransport {
+  // WebSockets still use the Wisp relay; HTTP does not, because a page this heavy
+  // asks for more raw sockets than a Worker may hold. Epoxy now serves only those
+  // sockets, so it initializes lazily and cannot stop the form loading.
+  const sockets = new EpoxyTransport({ wisp: wispUrl() });
+  return {
+    ready: true,
+    init: async () => {
+      try {
+        await sockets.init();
+      } catch {}
+    },
+    connect: (...args) => sockets.connect(...args),
+    async request(remote, method, body, headers, signal) {
+      const url = new URL("/proxyfetch", location.origin);
+      url.searchParams.set("url", remote.href);
+      const meta = new Headers();
+      meta.set("x-blox-method", method);
+      meta.set("x-blox-headers", b64(JSON.stringify(headers)));
+      let payload: BodyInit | null = body;
+      if (payload && typeof payload !== "string" && !(payload instanceof Blob) && !(payload instanceof ArrayBuffer)) {
+        payload = await new Response(payload).arrayBuffer();
+      }
+      const send = () => fetch(url, { method: "POST", headers: meta, body: payload, signal, credentials: "omit" });
+      let response: Response;
+      try {
+        response = await send();
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        response = await send();
+      }
+      let list: [string, string][] = [];
+      try {
+        const parsed = JSON.parse(unb64(response.headers.get("x-blox-headers") ?? ""));
+        if (Array.isArray(parsed)) list = parsed;
+      } catch {}
+      return {
+        status: Number(response.headers.get("x-blox-status") ?? response.status),
+        statusText: decodeURIComponent(response.headers.get("x-blox-status-text") ?? ""),
+        headers: list,
+        body: response.body ?? new ArrayBuffer(0),
+      };
+    },
+  };
+}
+
+async function start(): Promise<void> {`,
+  "function signInTransport(): SignInTransport",
+);
+
+edit(
+  "proxy/main.ts",
+  `    transport: new EpoxyTransport({ wisp: wispUrl() }),`,
+  `    transport: signInTransport(),`,
+  "transport: signInTransport()",
+);
+
+// The CAPTCHA decision is made by Roblox and HUMAN Security, so a failed hold leaves no
+// trace in the UI beyond "try again". The sign-in window records the challenge traffic
+// (the answer it sends and the reply it gets) in a small panel with a Copy button.
+edit(
+  "proxy/main.ts",
+  'import { installBloxSignIn } from "../integrations/scramjet/signin";',
+  `import { installBloxSignIn } from "../integrations/scramjet/signin";
+import {
+  answerPreview,
+  armCaptchaLog,
+  captchaTraffic,
+  captchaVerdict,
+  noteCaptcha,
+  readPreview,
+} from "./captcha-log";`,
+  "captchaTraffic",
+);
+
+edit(
+  "proxy/main.ts",
+  `      const send = () => fetch(url, { method: "POST", headers: meta, body: payload, signal, credentials: "omit" });`,
+  `      const watched = method !== "HEAD" && captchaTraffic(remote);
+      const verdict = captchaVerdict(remote);
+      const sent = watched ? answerPreview(payload) : "";
+      const send = () => fetch(url, { method: "POST", headers: meta, body: payload, signal, credentials: "omit" });`,
+  "const watched = method !== \"HEAD\" && captchaTraffic(remote);",
+);
+
+// Read the reply only for the calls that carry the decision. The stream is copied, so
+// the page below still receives every byte of the original.
+edit(
+  "proxy/main.ts",
+  `      return {
+        status: Number(response.headers.get("x-blox-status") ?? response.status),
+        statusText: decodeURIComponent(response.headers.get("x-blox-status-text") ?? ""),
+        headers: list,
+        body: response.body ?? new ArrayBuffer(0),
+      };`,
+  `      const status = Number(response.headers.get("x-blox-status") ?? response.status);
+      let answer = "";
+      // Response.body is a read-only accessor: the copy is returned from a local, not
+      // by assigning to it. Assigning leaves the original stream locked and the page
+      // gets no body at all.
+      let replyBody: ReadableStream<Uint8Array> | ArrayBuffer = response.body ?? new ArrayBuffer(0);
+      if (verdict && response.body) {
+        try {
+          const [copy, keep] = response.body.tee();
+          replyBody = keep;
+          answer = await readPreview(copy);
+        } catch {
+          // A body that cannot be copied still reaches the page below.
+        }
+      }
+      if (watched) noteCaptcha(method, remote.href, status, sent, answer, list);
+      return {
+        status,
+        statusText: decodeURIComponent(response.headers.get("x-blox-status-text") ?? ""),
+        headers: list,
+        body: replyBody,
+      };`,
+  "body: replyBody,",
+);
+
+edit(
+  "proxy/main.ts",
+  `  installBloxSignIn(controller, { base: location.href });`,
+  `  installBloxSignIn(controller, { base: location.href });
+  // A challenge opens its own frame; the log panel appears while it is on screen.
+  armCaptchaLog();`,
+  "armCaptchaLog();",
+);
+
+edit(
+  "proxy/main.ts",
+  `  const frame = controller.createFrame(frameElement);
+  frame.go(address.value);`,
+  `  const frame = controller.createFrame(frameElement);
+  // A blank frame gets a hint, never a timer reload: a CAPTCHA can take longer
+  // than a blank check, and reloading the frame wipes the answer and starts the
+  // challenge again.
+  const blank = () => {
+    let doc: Document | null = null;
+    try {
+      doc = frameElement.contentDocument;
+    } catch {
+      doc = null;
+    }
+    if (!doc) return false;
+    if (doc.querySelector("iframe[src*='px-'], iframe[src*='captcha'], iframe[src*='hsprotect'], iframe[src*='arkose'], [id*='captcha'], [class*='captcha']")) return false;
+    const app = doc.querySelector("#react-login-web-app");
+    return !!app && app.childElementCount === 0;
+  };
+  setTimeout(() => {
+    if (blank()) status.textContent = "The login page did not finish loading. Press Go to load it again.";
+  }, 25_000);
+  frame.go(address.value);`,
+  "The login page did not finish loading. Press Go to load it again.",
+);
+
+edit(
+  "proxy/main.ts",
+  `  status.textContent = "Roblox sign-in is ready. This browser only connects to Roblox and its CAPTCHA provider.";`,
+  `  status.textContent = "Roblox's own login page is below. It can show Roblox's CAPTCHA and two-step code; keep this window open until the game page signs you in.";`,
+  "Roblox's own login page is below",
+);
+
+edit(
+  "proxy/main.ts",
+  'status.textContent = "Roblox sign-in is ready.";',
+  'status.textContent = "Roblox\'s own login page is below. It can show Roblox\'s CAPTCHA and two-step code.";',
+  "login page is below. It can show Roblox's CAPTCHA",
 );
 
 edit(
@@ -503,8 +1050,22 @@ edit(
 edit(
   "src/worker.ts",
   'if (url.pathname.startsWith("/wisp/")) return handleWisp(request);',
-  'if (url.pathname === "/cdnfetch") return handleCdn(request);\n    if (url.pathname.startsWith("/wisp/")) return handleWisp(request);',
-  "/cdnfetch",
+  'if (url.pathname === "/cdnfetch") return handleCdn(request);\n    if (url.pathname === "/proxyfetch") return handleProxyFetch(request);\n    if (url.pathname.startsWith("/proxy/~/sj/")) {\n      const asset = proxyAssetPath(url.pathname, url.origin);\n      if (!asset) return new Response("not found", { status: 404 });\n      return env.ASSETS.fetch(new Request(new URL(`/proxy${asset}`, url.origin)));\n    }\n    if (url.pathname.startsWith("/wisp/")) return handleWisp(request);',
+  "handleProxyFetch",
+);
+
+edit(
+  "src/worker.ts",
+  'import { handleCdn } from "./cdn";',
+  'import { handleCdn } from "./cdn";\nimport { proxyAssetPath } from "./proxy-asset";',
+  "proxyAssetPath",
+);
+
+edit(
+  "src/worker.ts",
+  'import { handleCdn } from "./cdn";',
+  'import { handleCdn } from "./cdn";\nimport { handleProxyFetch } from "./fetchproxy";',
+  "handleProxyFetch",
 );
 
 // One sort gave a home page with a single row and a screen of empty space, the least

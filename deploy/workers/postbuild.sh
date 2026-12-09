@@ -21,3 +21,11 @@ headers="${PUBLIC_DIR}/_headers"
 if [[ -f "${headers}" ]] && ! grep -q 'X-Robots-Tag' "${headers}"; then
 	printf '\n/*\n  X-Robots-Tag: noindex\n' >> "${headers}"
 fi
+
+# The sign-in popup is opened by /blox/, which sends COOP same-origin. Without the
+# same policy here the popup lands in another browsing-context group, the opener
+# loses the window reference, and it cannot close the window after the cookie is
+# adopted. COOP affects only the top-level page, not the proxied frame inside it.
+if [[ -f "${headers}" ]] && ! grep -qx '/proxy' "${headers}"; then
+	printf '\n/proxy\n/proxy/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n' >> "${headers}"
+fi

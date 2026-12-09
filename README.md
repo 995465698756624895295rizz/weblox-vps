@@ -7,8 +7,9 @@ Weblox is a self-hosted copy of Roblox's official browser client (`WebClientApp`
 serves the client page and the engine (downloaded from Roblox's CDN at install time), and relays
 the client's traffic through a Wisp/Scramjet tunnel. The relay is whitelisted to Roblox's
 hosts — `roblox.com`, `rbxcdn.com`, `robloxlabs.com`, plus the CAPTCHA providers
-`arkoselabs.com` and `funcaptcha.com`, on port 443 only. It is **not** a general-purpose open
-proxy.
+`arkoselabs.com`, `funcaptcha.com` and the HUMAN Security hosts (`perimeterx.net`, `px-cdn.net`,
+`px-cloud.net`, `pxchk.net`, `px-client.net`, `hsprotect.net`), on port 443 only. It is **not** a
+general-purpose open proxy.
 
 This repo is only the deployment layer: a pinned upstream commit, a hardened systemd unit,
 reverse-proxy and tunnel configs, and scripts. The application code lives upstream.
@@ -88,10 +89,21 @@ The fixes it applies:
   `*.rbxcdn.com` there. A Worker may hold only a handful of outbound sockets, so relaying a feed of
   thirty images failed every one past the first few with a 502; `fetch()` has no such cap, and the
   route refuses any host that is not Roblox's CDN.
-- **Sign-in help.** Upstream tells an account that Roblox answers with a two-step code or a CAPTCHA
-  to "Use Sign in with Roblox above", a control the client keeps `display: none`, and its prompt
-  offers a proxy browser this host does not have. The build rewrites those strings to say the
-  sign-in cannot finish here, and to paste a cookie from roblox.com or use the self-hosted server.
+- **Sign-in window.** Roblox answers a password sign-in from Cloudflare's addresses with a
+  CAPTCHA or a two-step code that the mirror's own form cannot draw. The prompt now offers the
+  site's sign-in window (`/proxy/`), which is Roblox's real login page proxied from this origin:
+  it can show its CAPTCHA, and its cookie jar sits here, so the mirror adopts the session.
+  Choosing **Sign in** in the account menu opens that window from the same click. When an account
+  is already in use, it skips that account's `.ROBLOSECURITY` and waits for the new one the window
+  sets; when signed out, it can adopt a valid cookie already in the jar. The prompt's visible button
+  is the fallback when a pop-up is blocked or the prompt comes from a join. A challenge error points
+  at the same button. The
+  window carries the page with one ordinary Worker `fetch()` per resource through `/proxyfetch`,
+  not the raw-socket Wisp relay, which fails some TLS handshakes under that page's load; a blank
+  frame shows a Press Go hint instead of reloading on a timer, so this timer cannot wipe a slow CAPTCHA.
+  A CAPTCHA that fails after the hold leaves its reason with Roblox and HUMAN, not in the page, so the
+  window records the challenge traffic in a small panel with a **Copy** button
+  (`deploy/workers/captcha-log.ts`). It never records the password or a cookie.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
@@ -107,29 +119,53 @@ The fixes it applies:
 `js.rbxcdn.com` and `metrics.roblox.com`, Roblox's home feed renders through the proxy, and its
 thumbnails are served through `/cdnfetch` instead of the relay.
 
-**Signing in with a password is what this host cannot finish.** The prompt posts to
+**Signing in may be challenged, and the sign-in window carries the challenge.** The prompt posts to
 `auth.roblox.com/v2/login` through the relay, that request leaves from Cloudflare, and Roblox answers
-it with a CAPTCHA instead of a session. The same page, the same account and the same request sign in
-without a challenge when the relay runs from an ordinary connection (see “Run it on this machine”),
-so the block is the host's address, not the account. Roblox's own "Incorrect username or password"
-still comes back for a deliberately wrong account, so the request really reaches Roblox. The prompt
-now says this and points at its `.ROBLOSECURITY` field: a value is checked against
+a challenged account with a CAPTCHA or a two-step code instead of a session. The same page, the same
+account and the same request sign in without a challenge when the relay runs from an ordinary
+connection (see “Run it on this machine”), so the block is the host's address, not the account.
+
+`/proxy/` is Roblox's real login page, proxied by Scramjet from this origin. Roblox's own page
+draws its CAPTCHA when one appears, and its cookie jar is in this origin's IndexedDB, so the mirror
+polls it and adopts `.ROBLOSECURITY` without a copy step. Roblox's current challenge is HUMAN
+Security's press-and-hold page; the relay allows its `captcha.px-cdn.net` script and the collector
+hosts it reports to, so the challenge's script and client can load. The answer is still checked by
+Roblox; the proxy does not bypass it. Both the challenge script and HUMAN's client now come through
+the relay (`captcha.px-cdn.net/PXbf8PROpW/captcha.js` and `client.perimeterx.net/PXbf8PROpW/main.min.js`,
+HTTP 200); the hold itself was not solved in testing. The panel shows where a hold stops: HUMAN's
+collector reply, then `challenge/v1/continue` and the `challengeType` Roblox sends back. It opens on
+that hand-off, when a challenge is visible in the page, or when Roblox names one in its
+`rblx-challenge-*` headers, so a page that never asks for a challenge stays clean. On this origin
+Roblox can start a challenge on load, so the panel can open on a plain sign-in page.
+
+The account menu's **Sign in** opens the window itself; the
+prompt's **Open Roblox's sign-in window** button opens it when a pop-up was blocked or a join asked
+for a session. A challenge error puts the cursor on that button. Tested on the live origin and
+locally: the proxied login page rendered its form, and a made-up username and password reached
+`auth.roblox.com/v2/login`; Roblox answered it with its own challenge step (`chef`) and then
+`challenge/v1/continue`, so the form, the CSRF retry and the challenge hand-off all work. HUMAN's
+challenge worker asks for a `data:` script with `importScripts`; Scramjet rewrote it to a path on this
+origin, and the Worker answered 404, so the worker never started. Scramjet now leaves `data:` and
+`blob:` URLs alone, so the worker loads the script natively with no request and no length limit. The
+panel's `clientError` line should no longer name an `importScripts` failure. A pasted `.ROBLOSECURITY` is still accepted: it is checked against
 `users.roblox.com/v1/users/authenticated` before it is kept, a wrong one comes back as rejected, and
-a real one was accepted by this build when it ran locally (the jar kept it, the account menu named
-it, and the relay revalidated it with a 200); it has not been pasted on this Cloudflare origin, and
-nothing here has been followed by a join.
+a real one was accepted when this build ran locally.
 
-Two more limits. `/proxy/` serves only its own shell: the proxied roblox.com login page pulls ~120
-scripts, they arrive through the relay as 500s (`tls handshake eof`), and `#react-login-web-app`
-stays empty. And the engine asks for a 2 GiB shared `WebAssembly.Memory` before its first frame: a
-browser that cannot grant it ends at "Unable to start Roblox". The page does not reserve that
-memory itself to test for it: a reservation outlives the object, so a test can be what makes the
-engine's own allocation fail. Nothing stands between a visit and the engine's attempt.
+The sign-in window asks Roblox's page for about 240 resources, so one load spends about 220 of the
+site's requests; the window and its one fallback reload are the expensive path. Carried through the
+Worker's raw sockets, the connections past its socket cap failed during the TLS handshake and left
+the form empty (`tls handshake eof`). The window now asks `/proxyfetch` for each resource instead:
+one ordinary Worker `fetch()` per request, with the same host allowlist and a check on every
+redirect.
+Two limits remain. The engine asks for a 2 GiB shared
+`WebAssembly.Memory` before its first frame: a browser that cannot grant it ends at "Unable to start
+Roblox", and the page does not reserve that memory itself to test for it, because a reservation
+outlives the object and can be what makes the engine's own allocation fail. And a join from a
+session obtained through this origin has not been completed in testing; the local runner's join has.
 
-Joining an experience completes through the local runner; through this origin it has not been tried
-with a pasted cookie, and the password route stops at Roblox's CAPTCHA. The VPS path above, or the
-quick tunnel under “Run it on this machine”, is how a public address gets a relay that leaves from
-an ordinary connection; this origin's relay leaves from Cloudflare's, and that is the difference.
+The VPS path above, or the quick tunnel under “Run it on this machine”, is how a public address gets
+a relay that leaves from an ordinary connection; this origin's relay leaves from Cloudflare's, and
+that is the difference.
 
 Neither **GitHub Pages** nor **Surge** can host either deployment. Both are static-only: no
 long-running process, no WebSocket upgrades, and no way to set the `Cross-Origin-Opener-Policy` /
@@ -210,14 +246,15 @@ and theme rows, a game's dialog with its 768×432 art. Choosing a game and press
 proxied frame to the game's own URL and the client shell renders there ("Checking your Roblox
 session…"), so the navigation a join needs survives the proxy.
 
-**What it does not carry is a finished join.** The client then asks for a Roblox session, and signing
-in with a password from this host's relay stops at Roblox's CAPTCHA (see the sign-in section above) —
-so the engine, a 100 MB download per session through a shared 500 kB/s demo relay, was not run through
-this shell. A pasted `.ROBLOSECURITY` cookie is the route that would skip that, and it was not tried
-here. Scramjet owns the service worker on that origin, so the mirror's own relay cannot register
-there; `patch.mjs` makes it skip that step instead of throwing, and the proxy carries the requests the
-relay would have carried. The engine's traffic in a proxied copy is therefore Scramjet's, not this
-deployment's relay — sessions the engine starts are unproven through it.
+**What it does not carry is a finished join.** The client then asks for a Roblox session. The
+mirror's sign-in window (`/proxy/`, see the sign-in section above) is a second proxy on the mirror's
+own origin; through this shell it has not been tried, and the cookie it leaves sits in that origin's
+storage, not the shell's. So the engine, a 100 MB download per session through a shared 500 kB/s demo
+relay, was not run through this shell. A pasted `.ROBLOSECURITY` cookie is the route on this origin,
+and it was not tried here. Scramjet owns the service worker on that origin, so the mirror's own relay
+cannot register there; `patch.mjs` makes it skip that step instead of throwing, and the proxy carries
+the requests the relay would have carried. The engine's traffic in a proxied copy is therefore
+Scramjet's, not this deployment's relay — sessions the engine starts are unproven through it.
 
 ---
 
@@ -233,7 +270,11 @@ bun deploy/local/run.mjs      # serves it with its own Wisp relay on 127.0.0.1:8
 ```
 
 Open `http://127.0.0.1:8791/blox/` in a browser with a desktop-class WebAssembly heap, then pick a
-game or open `http://127.0.0.1:8791/blox/?placeId=<id>`. The relay code is the Worker's own
+game or open `http://127.0.0.1:8791/blox/?placeId=<id>`. The runner also serves the sign-in window at
+`http://127.0.0.1:8791/proxy/` and its `/proxyfetch` relay, so Roblox's login page loads on this
+machine and its challenge script can run. Use that window when the deployed site is paused or when
+Cloudflare's address is challenged: the request leaves from your connection, and it spends no Sites
+requests. The press-and-hold itself is still unproven. The relay code is the Worker's own
 (`deploy/workers/wisp-core.ts`, copied into the Worker build and imported here), so a local run
 exercises the same session logic the deployment does. Engine files come from Roblox's CDN, the same
 source the Worker streams, so nothing from the deployment runs on this origin; the relay only ever

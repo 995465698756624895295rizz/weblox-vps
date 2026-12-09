@@ -16,9 +16,12 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 
 // The protocol, allowlist and close reasons come from the Worker's own copy.
 import { UNEXPECTED, UNREACHABLE, VOLUNTARY, WispSession } from "../workers/wisp-core.ts";
+import { handleProxyFetch } from "../workers/fetchproxy.ts";
+import { proxyAssetPath } from "../workers/proxy-asset.ts";
 import { PORT } from "./port.mjs";
 
 const ROOT = resolve(process.env.BLOX_ROOT ?? join(import.meta.dir, "../../deploy-artifacts/weblox/public/blox"));
+const PROXY_ROOT = resolve(join(ROOT, "..", "proxy"));
 
 // Roblox's web client, streamed from the CDN the Workers build reads too.
 const BINARY_TYPE = "WebClientApp";
@@ -36,6 +39,8 @@ const MIME = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".map": "application/json",
   ".woff2": "font/woff2",
 };
 
@@ -46,6 +51,29 @@ const headers = {
   "cross-origin-resource-policy": "cross-origin",
   "cache-control": "no-cache",
 };
+
+// The sign-in window's own policy, as the Worker's _headers gives it.
+const proxyHeaders = { ...headers, "cross-origin-resource-policy": "same-origin" };
+
+async function serveFile(root, relative, extraHeaders) {
+  let path = relative.replace(/^\/+/, "");
+  if (path === "" || path.endsWith("/")) path += "index.html";
+  if (path.split("/").some((part) => part === ".." || part === ".")) {
+    return new Response("forbidden", { status: 403, headers: extraHeaders });
+  }
+  const file = normalize(join(root, path));
+  if (!file.startsWith(normalize(root) + sep)) {
+    return new Response("forbidden", { status: 403, headers: extraHeaders });
+  }
+  try {
+    const body = await readFile(file);
+    return new Response(body, {
+      headers: { ...extraHeaders, "content-type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream" },
+    });
+  } catch {
+    return new Response("not found", { status: 404, headers: extraHeaders });
+  }
+}
 
 let cachedVersion = null;
 
@@ -103,23 +131,19 @@ Bun.serve({
     }
 
     if (url.pathname.startsWith("/blox/engine/")) return engineFile(url.pathname);
-
+    // The sign-in window and its one-fetch relay. Without these, the local runner
+    // only served the launcher and a local sign-in test could not reach Roblox.
+    if (url.pathname === "/proxyfetch") return handleProxyFetch(request);
+    if (url.pathname.startsWith("/proxy/~/sj/")) {
+      const asset = proxyAssetPath(url.pathname, url.origin);
+      if (!asset) return new Response("not found", { status: 404, headers: proxyHeaders });
+      return serveFile(PROXY_ROOT, asset, proxyHeaders);
+    }
+    if (url.pathname === "/proxy" || url.pathname.startsWith("/proxy/")) {
+      return serveFile(PROXY_ROOT, url.pathname.slice("/proxy".length), proxyHeaders);
+    }
     if (!url.pathname.startsWith("/blox/")) return new Response("not found", { status: 404, headers });
-    let relative = url.pathname.slice("/blox/".length);
-    if (relative === "" || relative.endsWith("/")) relative += "index.html";
-    if (relative.split("/").some((part) => part === ".." || part === ".")) {
-      return new Response("forbidden", { status: 403, headers });
-    }
-    const file = normalize(join(ROOT, relative));
-    if (!file.startsWith(normalize(ROOT) + sep)) return new Response("forbidden", { status: 403, headers });
-    try {
-      const body = await readFile(file);
-      return new Response(body, {
-        headers: { ...headers, "content-type": MIME[extname(file)] ?? "application/octet-stream" },
-      });
-    } catch {
-      return new Response("not found", { status: 404, headers });
-    }
+    return serveFile(ROOT, url.pathname.slice("/blox/".length), headers);
   },
   websocket: {
     open(ws) {
