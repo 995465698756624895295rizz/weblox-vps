@@ -196,7 +196,7 @@ export function noteCaptcha(
   answer: string,
   headers: [string, string][] = [],
 ): void {
-  const row = [`${method} ${target.replace(/^https:\/\//, "")} -> ${status}`];
+  const row = [`${method} ${redact(target).replace(/^https:\/\//, "")} -> ${status}`];
   const flags = headers
     .filter(([name]) => /^rblx-challenge-(type|id)$/i.test(name))
     .map(([name, value]) => `${name.toLowerCase()}: ${value}`);

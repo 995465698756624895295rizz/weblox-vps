@@ -153,8 +153,17 @@ grep -q '/proxyfetch' proxy/main.ts \
 	|| die "the sign-in window does not use /proxyfetch"
 test -s proxy/captcha-log.ts \
 	|| die "the CAPTCHA log did not get copied"
-grep -q '"cvalue"' proxy/captcha-log.ts \
-	|| die "the CAPTCHA log can copy the account name"
+cat > proxy/redact-check.mjs <<'JS'
+import { answerPreview } from "./captcha-log.ts";
+const body = '{"cvalue":"someone","password":"secret"}';
+const out = answerPreview(body);
+if (out.includes("someone") || out.includes("secret") || !out.includes("[redacted]")) {
+  console.error("redaction failed:", out);
+  process.exit(1);
+}
+JS
+bun proxy/redact-check.mjs || die "the CAPTCHA log can copy the account name"
+rm -f proxy/redact-check.mjs
 grep -q 'const watched = method !== "HEAD" && captchaTraffic(remote);' proxy/main.ts \
 	|| die "the CAPTCHA log does not watch the sign-in traffic"
 grep -q 'noteCaptcha(method, remote.href, status, sent, answer, list);' proxy/main.ts \
