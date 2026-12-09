@@ -111,10 +111,16 @@ grep -q 'proxy-note' webblox/host.js \
 	|| die "the sign-in window note did not apply — host.js changed upstream?"
 grep -q 'It is the real Roblox login page' webblox/host.js \
 	|| die "the sign-in window copy did not apply — host.js changed upstream?"
+grep -q 'https://www.roblox.com/login' webblox/host.js \
+	|| die "the native Roblox sign-in hint did not apply — host.js changed upstream?"
 grep -q 'function signInTransport(): SignInTransport' proxy/main.ts \
 	|| die "the sign-in fetch transport did not apply — proxy/main.ts changed upstream?"
-grep -q 'transport: signInTransport()' proxy/main.ts \
+grep -q 'const transport = signInTransport()' proxy/main.ts \
 	|| die "the sign-in window does not use signInTransport"
+grep -q 'const socketsReady = sockets.init()' proxy/main.ts \
+	|| die "the sign-in WebSocket engine still starts after the first socket"
+grep -q 'await transport.init()' proxy/main.ts \
+	|| die "the WebSocket engine is not ready before the first frame"
 grep -q 'sourcemaps: false' proxy/main.ts \
 	|| die "the sign-in page still injects worker source maps"
 grep -q 'start.classList.add("attention")' webblox/host.js \
@@ -262,13 +268,26 @@ fi
 log "building static assets"
 bun scripts/build.mjs
 
+# Epoxy loads its WebSocket engine from a file next to main.js. Without it the page
+# gets a 404 and every WebSocket throws; the sign-in page uses the same file.
+log "shipping the WebSocket engine file"
+cp node_modules/@mercuryworkshop/epoxy-tls/full/epoxy.wasm public/proxy/epoxy.wasm
+test -s public/proxy/epoxy.wasm || die "the Epoxy wasm did not get copied"
+# A page load from before this build cached a 404 for the old path. A content tag
+# makes the fetch a new URL, so the browser asks for the file again.
+WASM_TAG=$(sha256sum public/proxy/epoxy.wasm | cut -c1-12)
+sed -i "s|new URL(\"epoxy.wasm\",import.meta.url)|new URL(\"epoxy.wasm?v=${WASM_TAG}\",import.meta.url)|g" public/proxy/main.js
+grep -q "epoxy.wasm?v=" public/proxy/main.js || die "the Epoxy wasm URL has no version tag"
+
 # A worker's importScripts of a data: URL does not pass through the service worker.
 # Scramjet rewrote it to a path on this origin, which 404s or is too long for the edge;
 # the worker never started. Keep data: and blob: native instead.
 log "keeping data: worker scripts native"
 bun "${SELF_DIR}/patch-scramjet.mjs" "public/proxy/scramjet/scramjet.js"
-grep -qF 'if(/^(data|blob):/i.test(n))return n;try{return(0,A.Oy)(e,this.context,this.meta,t)}catch{return e}' public/proxy/scramjet/scramjet.js \
+grep -qF 'try{let n=(0,g.Qf)(e);if(/^(data|blob):/i.test(n))return n;return(0,A.Oy)(e,this.context,this.meta,t)}catch{return e}' public/proxy/scramjet/scramjet.js \
 	|| die "the Scramjet rewrite guard did not apply — scramjet.js changed upstream?"
+grep -qF '/*blox-srcdoc*/' public/proxy/scramjet/scramjet.js \
+	|| die "the srcdoc guard did not apply — scramjet.js changed upstream?"
 
 log "bundling the worker"
 mkdir -p dist

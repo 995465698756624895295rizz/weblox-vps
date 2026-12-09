@@ -113,6 +113,9 @@
     setState("Loaded", "ok");
   }
 
+  document.getElementById("helper").addEventListener("click", () => {
+    window.open("https://github.com/995465698756624895295rizz/weblox-vps/tree/main/extension", "_blank", "noopener");
+  });
   document.getElementById("reload").addEventListener("click", () => location.reload());
   boot().catch(fail);
 })();

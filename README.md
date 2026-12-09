@@ -100,6 +100,11 @@ The fixes it applies:
 - **Analytics beacon.** Cloudflare injects its beacon into the served HTML, and the service worker
   relays every cross-origin request, which Wisp then refuses — every page load produced a 502. The
   build adds that host to `DIRECT_HOSTS` so it loads directly, as cdnjs already did.
+- **Sign-in page crashes.** The sign-in page asks for `/proxy/epoxy.wasm`, and the build did
+  not copy it, so the page got a 404 and every WebSocket on it threw. A frame built from
+  `srcdoc` also threw, because a new frame has the origin `null`. The build now ships the
+  wasm, the `srcdoc` rewrite falls back to the page's own URL, and the transport starts the
+  engine before the first frame, so no socket opens before it is ready.
 - **Relay sockets.** The protocol lives in `deploy/workers/wisp-core.ts`; the build installs it with
   `wisp-adapter.ts` as the fork's `src/wisp.ts`, and the local runner drives the same core over
   `Bun.connect`, so framing, the allowlist and the close reasons have one owner. A version that
@@ -124,6 +129,20 @@ The fixes it applies:
   A CAPTCHA that fails after the hold leaves its reason with Roblox and HUMAN, not in the page, so the
   window records the challenge traffic in a small panel with a **Copy** button
   (`deploy/workers/captcha-log.ts`). It redacts the password and the account name, and never records a cookie.
+  If the hold says "Please try again", wait a few minutes before a second try: rapid retries raise
+  HUMAN's score. The Worker's sign-in leaves from Cloudflare's shared addresses, which HUMAN scores as
+  high risk. The local runner (“Run it on this machine”) leaves from your own connection and serves the
+  same fixed page; its sign-in window is still proxied, but its game traffic leaves from your connection.
+  Use it for play when the hosted hold fails.
+
+  If the proxied hold still fails, use Roblox's own page in a normal tab: `https://www.roblox.com/login`.
+  HUMAN's auditor runs inside the proxied page and can throw (`reading 'pti'`). Sign in natively, copy
+  `.ROBLOSECURITY` from DevTools → Application → Cookies → `roblox.com`, and paste it into the mirror's
+  sign-in prompt. The mirror checks the cookie before it keeps it. That page is not proxied, but the
+  account and the address can still be challenged; it gives the CAPTCHA its normal environment.
+
+  The best combination is the native cookie with the local runner: the sign-in is native, and the game
+  calls leave from your connection.
 - **No search engines.** `deploy/workers/postbuild.sh` serves `robots.txt` and `X-Robots-Tag`, so a
   Roblox-login lookalike on this domain does not end up in an index. It injects nothing into the
   page, because the app's own sign-in works here (below).
@@ -237,6 +256,24 @@ login of its own either — the Risks section applies to this origin exactly as 
 Worker's.
 
 ---
+
+## Auto sign-in extension
+
+A plain page cannot read `.ROBLOSECURITY` from a roblox.com login: the cookie is HttpOnly and belongs
+to roblox.com. The extension in `extension/` can. It reads the cookie in your browser and fills the
+mirror's "Or paste a .ROBLOSECURITY cookie" prompt, then presses **Use cookie**. It sends the cookie
+only to the mirror page; the extension has no network calls of its own.
+
+Install it in Edge or Chrome:
+
+1. Download this repository (`Code` -> `Download ZIP`) and unpack it.
+2. Open `edge://extensions` (or `chrome://extensions`), turn on **Developer mode**, press
+   **Load unpacked**, and select the `extension` folder.
+3. Sign in on https://www.roblox.com in a normal tab.
+4. Open the mirror. The extension fills the prompt and presses **Use cookie**.
+
+The GitHub shell's **Sign-in helper** button opens the extension folder. Do not install a copy you do
+not trust; it can read your Roblox session.
 
 ## Run it on this machine
 

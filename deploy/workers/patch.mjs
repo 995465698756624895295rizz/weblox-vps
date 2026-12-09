@@ -2,7 +2,7 @@
 //
 // Every edit is anchored on exact source text: if upstream rewrites the line, the
 // build fails instead of silently shipping without the fix. Each edit carries a
-// marker that only exists once it has been applied, so re-running is safe.
+// marker that must appear in the replacement; the build resets the fork first.
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -687,8 +687,8 @@ edit(
 edit(
   "webblox/host.js",
   `<p>Roblox asks some sign-ins for a CAPTCHA or a two-step code; only the proxy browser can show those.</p>`,
-  `<p>If Roblox asks for a CAPTCHA or a two-step code, press <strong>Open Roblox's sign-in window</strong>: only Roblox's page can show those. You can also paste a <code>.ROBLOSECURITY</code> cookie below.</p>`,
-  "only Roblox's page can show those",
+  `<p>If Roblox asks for a CAPTCHA, sign in at <a href="https://www.roblox.com/login" target="_blank" rel="noopener noreferrer">roblox.com</a> in a normal tab and paste the <code>.ROBLOSECURITY</code> cookie below.</p>`,
+  "https://www.roblox.com/login",
 );
 
 edit(
@@ -1184,11 +1184,65 @@ async function start(): Promise<void> {`,
   "function signInTransport(): SignInTransport",
 );
 
+// The controller does not call the transport's init, and a socket opened before
+// the wasm is ready threw "epoxyhandlers_new". Start the engine here and make every
+// socket wait for it. A failed load is logged, not swallowed: the form still works
+// without WebSockets, but the reason must be visible.
+edit(
+  "proxy/main.ts",
+  `  const sockets = new EpoxyTransport({ wisp: wispUrl() });
+  return {
+    ready: true,
+    init: async () => {
+      try {
+        await sockets.init();
+      } catch {}
+    },
+    connect: (...args) => sockets.connect(...args),`,
+  `  const sockets = new EpoxyTransport({ wisp: wispUrl() });
+  const socketsReady = sockets.init().catch((error: unknown) => {
+    console.warn("[blox] WebSocket transport failed:", error);
+  });
+  return {
+    ready: false,
+    init: async () => {
+      await socketsReady;
+    },
+    connect: (...args) => sockets.connect(...args),`,
+  "const socketsReady = sockets.init()",
+);
+
 edit(
   "proxy/main.ts",
   `    transport: new EpoxyTransport({ wisp: wispUrl() }),`,
   `    transport: signInTransport(),`,
   "transport: signInTransport()",
+);
+
+// Finish the engine load before the first page frame. The controller opens sockets
+// synchronously, so its transport must already exist.
+edit(
+  "proxy/main.ts",
+  `  const controller = new Controller({
+    serviceworker,
+    transport: signInTransport(),`,
+  `  const transport = signInTransport();
+  const controller = new Controller({
+    serviceworker,
+    transport,`,
+  "const transport = signInTransport()",
+);
+
+edit(
+  "proxy/main.ts",
+  `  await controller.wait();
+  installBloxSignIn(controller, { base: location.href });`,
+  `  await controller.wait();
+  installBloxSignIn(controller, { base: location.href });
+  // The WebSocket engine loads a separate wasm file; finish that before the first
+  // page frame, or the controller opens a socket while the engine is undefined.
+  await transport.init();`,
+  "await transport.init();",
 );
 
 // The CAPTCHA decision is made by Roblox and HUMAN Security, so a failed hold leaves no

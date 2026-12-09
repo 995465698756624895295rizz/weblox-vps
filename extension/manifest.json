@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Weblox session helper",
+  "version": "1.0.0",
+  "description": "Reads your Roblox session cookie and fills the Weblox mirror's cookie prompt.",
+  "permissions": ["cookies"],
+  "host_permissions": ["https://*.roblox.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://weblox-1.weblox-9954.workers.dev/blox/*",
+        "https://weblox-2.weblox-9954.workers.dev/blox/*",
+        "https://weblox-3.weblox-9954.workers.dev/blox/*",
+        "https://weblox-4.weblox-9954.workers.dev/blox/*",
+        "https://995465698756624895295rizz.github.io/weblox-vps/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}
