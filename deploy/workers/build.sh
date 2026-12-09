@@ -183,6 +183,10 @@ test -s src/fetchproxy.ts \
 	|| die "the /proxyfetch route did not get copied"
 grep -q 'handleProxyFetch' src/worker.ts \
 	|| die "the /proxyfetch route did not apply — worker.ts changed upstream?"
+grep -q 'SAFE_VALUE' src/fetchproxy.ts \
+	|| die "the relay forwards invalid header names or values"
+grep -q 'origin refused' src/wisp.ts \
+	|| die "the Wisp relay accepts any origin"
 grep -q 'allowedTarget(target, ALLOWED_HOST)' src/fetchproxy.ts \
 	|| die "the /proxyfetch target lost the shared allowlist"
 grep -q 'allowedTarget(next, ALLOWED_HOST)' src/fetchproxy.ts \

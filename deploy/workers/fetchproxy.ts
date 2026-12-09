@@ -11,6 +11,10 @@
 import { ALLOWED_HOST, allowedTarget } from "./wisp-core";
 
 const HOP_BY_HOP = /^(connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade)$/i;
+// A header name is a token; a value is visible bytes. CR, LF or NUL in a value
+// would split the upstream request, and an invalid name makes Headers throw.
+const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const SAFE_VALUE = /^[	 -~-ÿ]*$/;
 const DROP_REQUEST = /^(host|content-length|connection|accept-encoding|cf-.*|sec-fetch-.*)$/i;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_HOPS = 6;
@@ -63,13 +67,15 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
     try {
       const parsed = JSON.parse(unb64(headerText));
       if (!Array.isArray(parsed)) throw new Error("not a list");
-      incoming = parsed.filter(
-        (pair: unknown): pair is [string, string] =>
-          Array.isArray(pair) &&
-          pair.length === 2 &&
-          typeof pair[0] === "string" &&
-          typeof pair[1] === "string",
-      );
+      for (const pair of parsed) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || typeof pair[1] !== "string") {
+          return refused(400, "bad headers");
+        }
+        if (!TOKEN.test(pair[0]) || !SAFE_VALUE.test(pair[1])) {
+          return refused(400, "bad headers");
+        }
+        incoming.push([pair[0], pair[1]]);
+      }
     } catch {
       return refused(400, "bad headers");
     }
@@ -161,7 +167,13 @@ export async function handleProxyFetch(request: Request): Promise<Response> {
 
   for (let hop = 0; hop < MAX_HOPS; hop += 1) {
     const headers = new Headers();
-    for (const [name, value] of passed) headers.append(name, value);
+    for (const [name, value] of passed) {
+      try {
+        headers.append(name, value);
+      } catch {
+        return refused(400, "bad headers");
+      }
+    }
     const cookies = cookieHeader(current.hostname.toLowerCase(), current.pathname);
     if (cookies) headers.set("cookie", cookies);
 

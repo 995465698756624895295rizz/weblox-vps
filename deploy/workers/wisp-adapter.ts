@@ -16,6 +16,12 @@ export function handleWisp(request: Request): Response {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("Expected a WebSocket upgrade", { status: 426 });
   }
+  // Only this site's pages may use the relay: another origin would turn it into
+  // a free tunnel. A browser always sends Origin; local tools may omit it.
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return new Response("origin refused", { status: 403 });
+  }
   const pair = new WebSocketPair();
   const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
   server.accept();
